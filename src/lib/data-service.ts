@@ -23,13 +23,35 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
 };
 
 export const DEFAULT_CATEGORIES = [
+  "Paket Hemat",
   "Menu Ayam Nyamleng",
   "Menu Ikan Nyamleng",
-  "Menu Minuman",
   "Menu Alacarte",
   "Cemilan & Snack",
-  "Paket Hemat",
+  "Menu Minuman",
 ];
+
+export function getCategorySortRank(categoryName: string): number {
+  const cat = (categoryName || "").toLowerCase().trim();
+  if (cat.includes("paket") || cat.includes("bundling") || cat.includes("komplit")) return 1;
+  if (cat.includes("ayam")) return 2;
+  if (cat.includes("ikan") || cat.includes("seafood") || cat.includes("tongkol") || cat.includes("lele") || cat.includes("bebek")) return 3;
+  if (cat.includes("alacarte") || cat.includes("ala carte") || cat.includes("tahu") || cat.includes("tempe") || cat.includes("makanan")) return 4;
+  if (cat.includes("snack") || cat.includes("cemilan") || cat.includes("gorengan") || cat.includes("dessert") || cat.includes("sambal")) return 5;
+  if (cat.includes("minuman") || cat.includes("drink") || cat.includes("beverage") || cat.includes("es ") || cat.includes("kopi")) return 99;
+  return 10;
+}
+
+export function sortCategories(categories: string[]): string[] {
+  return [...categories].sort((a, b) => {
+    if (a === "Semua") return -1;
+    if (b === "Semua") return 1;
+    const rankA = getCategorySortRank(a);
+    const rankB = getCategorySortRank(b);
+    if (rankA !== rankB) return rankA - rankB;
+    return a.localeCompare(b);
+  });
+}
 
 // Cross-tab / Cross-window broadcast channel for 0ms instant sync
 let posBroadcastChannel: BroadcastChannel | null = null;

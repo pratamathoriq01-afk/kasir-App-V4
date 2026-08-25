@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { MenuItem } from "@/types";
 import { useCartStore } from "@/store/cart-store";
-import { getStoredCategories, subscribePOSSync } from "@/lib/data-service";
+import { getStoredCategories, subscribePOSSync, sortCategories, getCategorySortRank } from "@/lib/data-service";
 import CategoryManagementModal from "@/app/menu/components/CategoryManagementModal";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -54,10 +54,11 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
     }
   };
 
-  // Merge stored categories with any category found in current items
+  // Merge stored categories with any category found in current items and sort hierarchically
   const presentCategories = Array.from(new Set(items.map((i) => i.category || "Menu Alacarte"))).filter(Boolean);
   const distinctCategories = Array.from(new Set([...storedCategories, ...presentCategories]));
-  const categories = ["Semua", ...distinctCategories];
+  const sortedDistinctCategories = sortCategories(distinctCategories);
+  const categories = ["Semua", ...sortedDistinctCategories];
 
   // Filter items
   let filteredItems = items.filter((item) => {
@@ -197,8 +198,10 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
             )}
           </div>
         ) : activeCategory === "Semua" ? (
-          // Categorized Containers View (Structured sections by container name)
-          Object.keys(groupedByCategory).map((catName) => (
+          // Categorized Containers View (Structured sections sorted hierarchically by category rank)
+          Object.keys(groupedByCategory)
+            .sort((a, b) => getCategorySortRank(a) - getCategorySortRank(b) || a.localeCompare(b))
+            .map((catName) => (
             <div key={catName} className="space-y-2">
               {/* Container Section Header */}
               <div className="flex items-center justify-between px-1 border-b border-border/60 pb-1">

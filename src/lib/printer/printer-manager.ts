@@ -1,6 +1,7 @@
 /**
  * Persistent Thermal Printer Manager — Zero-Delay ESC/POS Stream
  * Maintains keep-alive device handles in-memory so cashier NEVER has to reconnect repeatedly.
+ * Supports WebUSB, Web Serial COM, and High-Speed Web Bluetooth with multi-vendor GATT UART services.
  */
 
 import { Transaction } from "@/types";
@@ -26,6 +27,19 @@ interface BluetoothSession {
   characteristic: any;
   isOpen: boolean;
 }
+
+// Complete Thermal Printer GATT Service UUIDs (ISSC, POS Standard, Nordic UART, HM-10, Chinese POS)
+const THERMAL_PRINTER_GATT_SERVICES = [
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455", // ISSC Transparent UART (Panda, Iware, RPP02N, VSC, MiniPOS)
+  "000018f0-0000-1000-8000-00805f9b34fb", // Standard POS Printer Service
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2", // SharkPOS & Generic 58mm
+  "0000ff00-0000-1000-8000-00805f9b34fb", // Custom Chinese POS UART
+  "0000fff0-0000-1000-8000-00805f9b34fb", // Mini Thermal POS UART
+  "0000ffe0-0000-1000-8000-00805f9b34fb", // HM-10 BLE UART
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e", // Nordic BLE UART
+  "0000fee7-0000-1000-8000-00805f9b34fb", // Tencent/WeChat Thermal UART
+  "0000af30-0000-1000-8000-00805f9b34fb", // Android POS BLE UART
+];
 
 class ThermalPrinterManager {
   private static instance: ThermalPrinterManager;
@@ -185,35 +199,92 @@ class ThermalPrinterManager {
   }
 
   /**
-   * Cashier connects Web Bluetooth
+   * Cashier connects High-Speed Web Bluetooth with Fast-Path GATT Discovery & Auto-Reconnect
    */
   public async connectBluetooth(): Promise<boolean> {
     if (typeof window === "undefined" || !("bluetooth" in (navigator as any))) return false;
     try {
       const device = await (navigator as any).bluetooth.requestDevice({
         acceptAllDevices: true,
-        optionalServices: ["000018f0-0000-1000-8000-00805f9b34fb", "e7810a71-73ae-499d-8c15-faa9aef0c3f2"],
+        optionalServices: THERMAL_PRINTER_GATT_SERVICES,
       });
-      const server = await device.gatt?.connect();
-      const services = await server?.getPrimaryServices();
-      let targetChar: any = null;
-      if (services) {
-        for (const service of services) {
-          const chars = await service.getCharacteristics();
-          targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
-          if (targetChar) break;
-        }
-      }
-      if (targetChar) {
-        this.btSession = { device, characteristic: targetChar, isOpen: true };
-        console.log("[PrinterManager] Bluetooth session established!");
-        return true;
-      }
-      return false;
+
+      return await this.initBluetoothDevice(device);
     } catch (err) {
       if ((err as Error)?.name !== "NotFoundError") {
         console.warn("[PrinterManager] Bluetooth connect error:", err);
       }
+      return false;
+    }
+  }
+
+  public async initBluetoothDevice(device: any): Promise<boolean> {
+    try {
+      console.log("[PrinterManager] Connecting to Bluetooth GATT Server...");
+      const server = await device.gatt?.connect();
+      if (!server) return false;
+
+      let targetChar: any = null;
+
+      // Fast Path 1: Direct Service Lookup from Known Thermal UUIDs (<150ms)
+      for (const serviceUuid of THERMAL_PRINTER_GATT_SERVICES) {
+        try {
+          const service = await server.getPrimaryService(serviceUuid);
+          if (service) {
+            const chars = await service.getCharacteristics();
+            targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+            if (targetChar) {
+              console.log(`[PrinterManager] Fast-path GATT found on service: ${serviceUuid}`);
+              break;
+            }
+          }
+        } catch {
+          // Continue fast probing
+        }
+      }
+
+      // Fast Path 2: Fallback to scanning all primary services if custom vendor UUID
+      if (!targetChar) {
+        try {
+          const services = await server.getPrimaryServices();
+          if (services) {
+            for (const service of services) {
+              const chars = await service.getCharacteristics();
+              targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+              if (targetChar) break;
+            }
+          }
+        } catch (e) {
+          console.warn("[PrinterManager] Bluetooth getPrimaryServices fallback note:", e);
+        }
+      }
+
+      if (targetChar) {
+        this.btSession = { device, characteristic: targetChar, isOpen: true };
+
+        // Attach Auto-reconnect handler on disconnect
+        device.addEventListener("gattserverdisconnected", async () => {
+          console.warn("[PrinterManager] Bluetooth disconnected. Attempting auto-reconnect...");
+          if (this.btSession) {
+            this.btSession.isOpen = false;
+          }
+          try {
+            await new Promise((r) => setTimeout(r, 1000));
+            if (device.gatt) {
+              await this.initBluetoothDevice(device);
+            }
+          } catch (reconnectErr) {
+            console.warn("[PrinterManager] Auto-reconnect error:", reconnectErr);
+          }
+        });
+
+        console.log("[PrinterManager] Bluetooth keep-alive session established!");
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.warn("[PrinterManager] initBluetoothDevice error:", err);
+      this.btSession = null;
       return false;
     }
   }
@@ -227,7 +298,8 @@ class ThermalPrinterManager {
   }
 
   /**
-   * 0ms Direct Stream Print — Streams raw ESC/POS binary data in <50ms without reconnecting
+   * 0ms Direct Stream Print — Streams raw ESC/POS binary data in <50ms without reconnecting.
+   * Auto-routes to active connection (Bluetooth, USB, or Serial COM).
    */
   public async print(transaction: Transaction, mode: PrintMode = "customer"): Promise<boolean> {
     const escposData: Uint8Array =
@@ -235,7 +307,27 @@ class ThermalPrinterManager {
         ? await buildKitchenReceiptESCPOS(transaction)
         : await buildCustomerReceiptESCPOS(transaction);
 
-    // 1. Try Persistent USB Stream
+    // 1. Try Persistent Bluetooth Stream (If active)
+    if (this.btSession && this.btSession.isOpen && this.btSession.characteristic) {
+      try {
+        const { characteristic } = this.btSession;
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < escposData.length; i += CHUNK_SIZE) {
+          const chunk = escposData.slice(i, i + CHUNK_SIZE);
+          if (characteristic.writeValueWithoutResponse) {
+            await characteristic.writeValueWithoutResponse(chunk);
+          } else {
+            await characteristic.writeValue(chunk);
+          }
+        }
+        return true;
+      } catch (err) {
+        console.warn("[PrinterManager] Bluetooth stream error, attempting fallback:", err);
+        this.btSession.isOpen = false;
+      }
+    }
+
+    // 2. Try Persistent USB Stream
     if (this.usbSession && this.usbSession.isOpen) {
       try {
         const { device, endpointNumber } = this.usbSession;
@@ -251,7 +343,7 @@ class ThermalPrinterManager {
       }
     }
 
-    // 2. Try Persistent Serial COM Stream
+    // 3. Try Persistent Serial COM Stream
     if (this.serialSession && this.serialSession.isOpen) {
       try {
         const { writer } = this.serialSession;
@@ -260,26 +352,6 @@ class ThermalPrinterManager {
       } catch (err) {
         console.warn("[PrinterManager] Serial stream error, attempting fallback:", err);
         this.serialSession = null;
-      }
-    }
-
-    // 3. Try Persistent Bluetooth Stream
-    if (this.btSession && this.btSession.isOpen) {
-      try {
-        const { characteristic } = this.btSession;
-        const CHUNK_SIZE = 100;
-        for (let i = 0; i < escposData.length; i += CHUNK_SIZE) {
-          const chunk = escposData.slice(i, i + CHUNK_SIZE);
-          if (characteristic.writeValueWithoutResponse) {
-            await characteristic.writeValueWithoutResponse(chunk);
-          } else {
-            await characteristic.writeValue(chunk);
-          }
-        }
-        return true;
-      } catch (err) {
-        console.warn("[PrinterManager] Bluetooth stream error, attempting fallback:", err);
-        this.btSession = null;
       }
     }
 

@@ -43,7 +43,7 @@ export default function ReceiptModal({
     setIsPrinting(true);
     try {
       const timeoutPromise = new Promise<boolean>((_, reject) =>
-        setTimeout(() => reject(new Error("Timeout (3s)")), 3500)
+        setTimeout(() => reject(new Error("Timeout (15s)")), 15000)
       );
       await Promise.race([printFn(transaction, activeTab), timeoutPromise]);
     } catch (err) {

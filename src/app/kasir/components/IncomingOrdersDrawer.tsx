@@ -8,9 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Bell, Printer, CheckCircle2, Clock, Utensils, RefreshCw, ShoppingBag, ArrowRight, Check, Sparkles, AlertCircle } from "lucide-react";
 
-import { printViaWebUSB } from "@/lib/printer/usb-printer";
-import { printViaWebSerial } from "@/lib/printer/serial-printer";
-import { printViaWebBluetooth } from "@/lib/printer/bluetooth-printer";
+import { printerManager } from "@/lib/printer/printer-manager";
 
 interface IncomingOrdersDrawerProps {
   isOpen: boolean;
@@ -44,7 +42,7 @@ export default function IncomingOrdersDrawer({
     setPrintingId(`${id}-${mode}`);
     showNotificationToast(`🖨️ Mencetak ${mode === "kitchen" ? "Nota Dapur" : "Struk"} #${trx.orderNumber}...`);
     try {
-      const success = await printViaWebUSB(trx, mode);
+      const success = await printerManager.print(trx, mode);
       if (!success) {
         onPrintReceipt(trx);
       }

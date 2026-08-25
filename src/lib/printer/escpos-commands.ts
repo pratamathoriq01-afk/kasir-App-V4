@@ -1,13 +1,32 @@
 /**
  * ESC/POS Command Builder — Kedai Nyamleng POS
- * Compatible with: SharkPOS PI58BT, RPP02N, POS-58mm, XP-58, ZJ-5805, MP-58II
+ * Compatible with: SharkPOS PI58BT, RPP02N, POS-58mm, XP-58, ZJ-5805, MP-58II, Panda, Iware, Eppos
  * Standard ESC/POS Column Mode (ESC * 33) Logo Printing with In-Memory Pre-Caching (0ms Delay).
+ * Features Clean ASCII Sanitization (100% Emoji-free) and 58mm Word Wrapping.
  */
 
 import { Transaction } from "@/types";
 
 // ─── Encoder (ASCII-safe for thermal printers) ────────────────────────────────
 const enc = new TextEncoder();
+
+/**
+ * Strips UTF-8 multi-byte emojis and non-printable characters so thermal printers
+ * (CP437/ASCII single-byte) print crystal-clear crisp text without garbage characters.
+ */
+export function sanitizeForThermal(text: string): string {
+  if (!text) return "";
+  return text
+    // Strip common food & UI emojis
+    .replace(/[🍚🌶️🌶🔥🍹🥤☕💧🍳🧈🥓🍆🍗🐟🍟🍰🍽️📦✨😊💖👍⭐✔️✅✕✖️❤️🏷️]/gu, "")
+    // Remove any remaining Unicode emojis, symbols, and pictographs
+    .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F018}-\u{1F270}\u{2388}-\u{23FF}\u{FE00}-\u{FE0F}\u{E000}-\u{F8FF}]/gu, "")
+    // Strip non-printable or high-byte characters (keep standard printable ASCII 32-126 plus newline)
+    .replace(/[^\x20-\x7E\n]/g, "")
+    // Normalize spaces
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
 
 function encBytes(text: string): Uint8Array {
   return enc.encode(text);
@@ -161,21 +180,47 @@ export async function buildCustomerReceiptESCPOS(
   const createdAt = new Date(transaction.createdAt as string);
   const dateStr   = createdAt.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
   const timeStr   = createdAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  const cleanCust = sanitizeForThermal(transaction.customerName || "Pelanggan");
+  const cleanOrderNum = sanitizeForThermal(transaction.orderNumber || "");
 
-  parts.push(encBytes(`Nota  : ${transaction.orderNumber}\n`));
+  parts.push(encBytes(`Nota  : ${cleanOrderNum}\n`));
   parts.push(encBytes(`Tgl   : ${dateStr} ${timeStr}\n`));
-  parts.push(encBytes(`Cust  : ${transaction.customerName || "Pelanggan"}\n`));
-  parts.push(encBytes(`Order : ${transaction.orderType === "dine-in" ? `Dine-In (Meja ${transaction.tableNumber})` : "Takeaway"}\n`));
+  parts.push(encBytes(`Cust  : ${cleanCust}\n`));
+  parts.push(encBytes(`Order : ${transaction.orderType === "dine-in" ? `Dine-In (Meja ${transaction.tableNumber || "-"})` : "Takeaway"}\n`));
   parts.push(encBytes(divider("-", CHARS_PER_LINE)));
 
   // 6. Item list
   for (const item of transaction.items) {
+    const cleanItemName = sanitizeForThermal(item.nameSnapshot);
     parts.push(ESC_BOLD_ON);
-    parts.push(encBytes(`${item.nameSnapshot}\n`));
+    parts.push(encBytes(`${cleanItemName}\n`));
     parts.push(ESC_BOLD_OFF);
 
+    // Clean Add-On lines with proper indent and word-wrapping
     if (item.addOnsSnapshot) {
-      parts.push(encBytes(`  + ${item.addOnsSnapshot}\n`));
+      const cleanAddOns = sanitizeForThermal(item.addOnsSnapshot);
+      if (cleanAddOns) {
+        const addOnParts = cleanAddOns.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean);
+        for (const part of addOnParts) {
+          if (part.length <= 28) {
+            parts.push(encBytes(`  + ${part}\n`));
+          } else {
+            const words = part.split(" ");
+            let currentLine = "  + ";
+            for (const word of words) {
+              if ((currentLine + word).length > 30) {
+                parts.push(encBytes(`${currentLine.trimEnd()}\n`));
+                currentLine = `    ${word} `;
+              } else {
+                currentLine += `${word} `;
+              }
+            }
+            if (currentLine.trim()) {
+              parts.push(encBytes(`${currentLine.trimEnd()}\n`));
+            }
+          }
+        }
+      }
     }
 
     const qtyPrice = `${item.qty}x Rp ${item.priceSnapshot.toLocaleString("id-ID")}`;
@@ -237,25 +282,36 @@ export async function buildKitchenReceiptESCPOS(
   parts.push(encBytes("NOTA DAPUR\n"));
   parts.push(ESC_BOLD_OFF);
 
-  parts.push(encBytes(`Nota: #${transaction.orderNumber}\n`));
-  parts.push(encBytes(`Order: ${transaction.orderType.toUpperCase()}\n`));
+  const cleanOrderNum = sanitizeForThermal(transaction.orderNumber || "");
+  const cleanCust = sanitizeForThermal(transaction.customerName || "Pelanggan");
+
+  parts.push(encBytes(`Nota: #${cleanOrderNum}\n`));
+  parts.push(encBytes(`Order: ${transaction.orderType.toUpperCase()}${transaction.tableNumber ? ` (MEJA ${transaction.tableNumber})` : ""}\n`));
   parts.push(encBytes(divider("=", CHARS_PER_LINE)));
 
   parts.push(ESC_ALIGN_LEFT);
 
   for (const item of transaction.items) {
+    const cleanItemName = sanitizeForThermal(item.nameSnapshot);
     parts.push(ESC_BOLD_ON);
     parts.push(encBytes(`${item.qty}x `));
-    parts.push(encBytes(`${item.nameSnapshot.toUpperCase()}\n`));
+    parts.push(encBytes(`${cleanItemName.toUpperCase()}\n`));
     parts.push(ESC_BOLD_OFF);
+
     if (item.addOnsSnapshot) {
-      parts.push(encBytes(`   * Add-On: ${item.addOnsSnapshot}\n`));
+      const cleanAddOns = sanitizeForThermal(item.addOnsSnapshot);
+      if (cleanAddOns) {
+        const addOnParts = cleanAddOns.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean);
+        for (const part of addOnParts) {
+          parts.push(encBytes(`   * Add-On: ${part}\n`));
+        }
+      }
     }
   }
 
   parts.push(encBytes(divider("-", CHARS_PER_LINE)));
   parts.push(ESC_ALIGN_CENTER);
-  parts.push(encBytes(`Pelanggan: ${transaction.customerName || "Pelanggan"}\n`));
+  parts.push(encBytes(`Pelanggan: ${cleanCust}\n`));
   parts.push(ESC_FEED_PAPER);
 
   return concat(...parts);
