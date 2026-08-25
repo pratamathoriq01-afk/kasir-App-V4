@@ -176,7 +176,7 @@ export default function AddOnPickerModal({
       name.includes("suhu")
     );
   });
-  const iceAddOns = isGroupAllowed("🥤 Pilihan Es & Gula", !isFoodItem) ? rawIceAddOns : [];
+  const iceAddOns = (isGroupAllowed("🧊 Level Es", !isFoodItem) || isGroupAllowed("🥤 Pilihan Es & Gula", !isFoodItem)) ? rawIceAddOns : [];
 
   // 6. Sugar / Manis Add-Ons
   const rawSugarAddOns = activeAddOns.filter((a) => {
@@ -191,7 +191,7 @@ export default function AddOnPickerModal({
       name.includes("manis")
     );
   });
-  const sugarAddOns = isGroupAllowed("🥤 Pilihan Es & Gula", !isFoodItem) ? rawSugarAddOns : [];
+  const sugarAddOns = (isGroupAllowed("🍬 Level Manis", !isFoodItem) || isGroupAllowed("🥤 Pilihan Es & Gula", !isFoodItem)) ? rawSugarAddOns : [];
 
   // 7. Topping & Ala Carte Add-Ons (Strict Fallback for Food: Tahu, Tempe, Terong, Telur, etc.)
   const rawToppingAddOns = activeAddOns.filter((a) => {

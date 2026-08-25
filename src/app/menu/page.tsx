@@ -11,6 +11,7 @@ import {
   broadcastPOSSync,
   subscribePOSSync,
 } from "@/lib/data-service";
+import VariantCategoryTab from "./components/VariantCategoryTab";
 import MenuFormModal from "./components/MenuFormModal";
 import VoucherManagementModal from "./components/VoucherManagementModal";
 import AddOnManagementModal from "./components/AddOnManagementModal";
@@ -73,6 +74,9 @@ export default function MenuPage() {
     setMenuItems(updated);
   };
 
+  const [mainTab, setMainTab] = useState<"menu_utama" | "kategori_varian">("menu_utama");
+  const [stockFilter, setStockFilter] = useState<"all" | "available" | "unavailable">("all");
+
   const dynamicCategories = Array.from(
     new Set([
       "Semua",
@@ -88,7 +92,11 @@ export default function MenuPage() {
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (item.category && item.category.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch;
+    const matchesStock =
+      stockFilter === "all" ||
+      (stockFilter === "available" && item.isActive) ||
+      (stockFilter === "unavailable" && !item.isActive);
+    return matchesCategory && matchesSearch && matchesStock;
   });
 
   const countAyam = menuItems.filter((m) => m.category === "Menu Ayam Nyamleng").length;
@@ -98,66 +106,103 @@ export default function MenuPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Top Header Banner */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
-            Kelola Menu &amp; Produk
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Atur daftar makanan, minuman, modal HPP, margin laba, serta harga jual Kedai Nyamleng.
-          </p>
-        </div>
+      {/* Primary GrabMerchant-style 2-Tab Bar */}
+      <div className="flex items-center gap-2 border-b border-border pb-3">
+        <button
+          type="button"
+          onClick={() => setMainTab("menu_utama")}
+          className={`px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-black transition-all cursor-pointer flex items-center gap-2 ${
+            mainTab === "menu_utama"
+              ? "bg-primary text-primary-foreground shadow-md ring-2 ring-primary/30"
+              : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+        >
+          <span>📋 Menu Utama</span>
+          <Badge variant="secondary" className="font-mono text-[10px] px-2 py-0">
+            {menuItems.length}
+          </Badge>
+        </button>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end flex-wrap">
-          <Button
-            variant="outline"
-            onClick={() => setIsStoreModalOpen(true)}
-            className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-xl"
-          >
-            <Clock className="w-4 h-4 text-emerald-500 stroke-[2.5]" />
-            <span className="truncate">Jam Operasional</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            onClick={() => setIsCategoryModalOpen(true)}
-            className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 border-blue-500/40 text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl"
-          >
-            <Layers className="w-4 h-4 text-blue-500 stroke-[2.5]" />
-            <span className="truncate">Kelola Wadah</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            onClick={() => setIsAddOnModalOpen(true)}
-            className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 rounded-xl"
-          >
-            <Sparkles className="w-4 h-4 text-amber-500 stroke-[2.5]" />
-            <span className="truncate">Kelola Add-On</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            onClick={() => setIsVoucherModalOpen(true)}
-            className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 rounded-xl"
-          >
-            <Ticket className="w-4 h-4 text-amber-500 stroke-[2.5]" />
-            <span className="truncate">Voucher Digital</span>
-          </Button>
-
-          <Button
-            onClick={() => {
-              setEditingItem(null);
-              setIsModalOpen(true);
-            }}
-            className="flex-1 sm:flex-initial h-10 px-4 text-xs font-black gap-2 cursor-pointer shrink-0 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl shadow-sm"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span className="truncate">+ Tambah Menu</span>
-          </Button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setMainTab("kategori_varian")}
+          className={`px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-black transition-all cursor-pointer flex items-center gap-2 ${
+            mainTab === "kategori_varian"
+              ? "bg-primary text-primary-foreground shadow-md ring-2 ring-primary/30"
+              : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+        >
+          <span>⚙️ Kategori Varian</span>
+          <Badge variant="secondary" className="font-mono text-[10px] px-2 py-0 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+            Add-On Groups
+          </Badge>
+        </button>
       </div>
+
+      {mainTab === "kategori_varian" ? (
+        <VariantCategoryTab />
+      ) : (
+        <>
+          {/* Top Header Banner */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
+                Kelola Menu &amp; Produk
+              </h1>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Atur daftar makanan, minuman, modal HPP, margin laba, serta harga jual Kedai Nyamleng.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end flex-wrap">
+              <Button
+                variant="outline"
+                onClick={() => setIsStoreModalOpen(true)}
+                className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-xl"
+              >
+                <Clock className="w-4 h-4 text-emerald-500 stroke-[2.5]" />
+                <span className="truncate">Jam Operasional</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={() => setIsCategoryModalOpen(true)}
+                className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 border-blue-500/40 text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl"
+              >
+                <Layers className="w-4 h-4 text-blue-500 stroke-[2.5]" />
+                <span className="truncate">Kelola Wadah</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={() => setIsAddOnModalOpen(true)}
+                className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 rounded-xl"
+              >
+                <Sparkles className="w-4 h-4 text-amber-500 stroke-[2.5]" />
+                <span className="truncate">Kelola Add-On</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={() => setIsVoucherModalOpen(true)}
+                className="flex-1 sm:flex-initial h-10 px-3.5 text-xs font-bold gap-2 cursor-pointer shrink-0 rounded-xl"
+              >
+                <Ticket className="w-4 h-4 text-amber-500 stroke-[2.5]" />
+                <span className="truncate">Voucher Digital</span>
+              </Button>
+
+              <Button
+                onClick={() => {
+                  setEditingItem(null);
+                  setIsModalOpen(true);
+                }}
+                className="flex-1 sm:flex-initial h-10 px-4 text-xs font-black gap-2 cursor-pointer shrink-0 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl shadow-sm"
+              >
+                <Plus className="w-4 h-4 stroke-[3]" />
+                <span className="truncate">+ Tambah Menu</span>
+              </Button>
+            </div>
+          </div>
 
       {/* Overview Stat Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
@@ -200,6 +245,45 @@ export default function MenuPage() {
             <h3 className="text-base sm:text-lg font-black text-foreground font-mono">{countAlacarte + countIkan} Item</h3>
           </div>
         </div>
+      </div>
+
+      {/* Stock Availability Filter Sub-Tabs (GrabMerchant style) */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setStockFilter("all")}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer shrink-0 ${
+            stockFilter === "all"
+              ? "bg-foreground text-background shadow-xs font-black"
+              : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+          }`}
+        >
+          Semua ({menuItems.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setStockFilter("available")}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            stockFilter === "available"
+              ? "bg-emerald-600 text-white shadow-xs font-black"
+              : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20"
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block" />
+          Tersedia ({menuItems.filter((m) => m.isActive).length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setStockFilter("unavailable")}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            stockFilter === "unavailable"
+              ? "bg-rose-600 text-white shadow-xs font-black"
+              : "bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20"
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
+          Tidak Tersedia ({menuItems.filter((m) => !m.isActive).length})
+        </button>
       </div>
 
       {/* Search & Filter Bar */}
@@ -510,6 +594,8 @@ export default function MenuPage() {
           </TableBody>
         </Table>
       </div>
+        </>
+      )}
 
       {/* Form Modal for Creating/Editing Item */}
       <MenuFormModal
