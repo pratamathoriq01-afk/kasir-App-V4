@@ -410,10 +410,6 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
             </div>
           )}
 
-          <div className="flex justify-between">
-            <span>Pajak Resto (10%)</span>
-            <span className="font-mono">Rp {taxAmount.toLocaleString("id-ID")}</span>
-          </div>
 
           <Separator className="my-1 bg-slate-800 dark:bg-border" />
 

@@ -207,7 +207,7 @@ export async function saveMenuItemOptimistic(item: MenuItem, currentItems: MenuI
         category: item.category || "Menu Alacarte",
         price: Number(item.price || 0),
         hpp: Number(item.hpp || 0),
-        taxPercent: Number(item.taxPercent ?? 10),
+        taxPercent: Number(item.taxPercent ?? 0),
         description: item.description || null,
         icon: item.icon || "🍽️",
         imageUrl: item.imageUrl || null,

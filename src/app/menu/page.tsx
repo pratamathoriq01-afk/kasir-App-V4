@@ -23,6 +23,8 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Plus, Search, Edit3, Trash2, CheckCircle2, XCircle, Utensils, Coffee, Ticket, Sparkles, Settings2, Layers, Clock } from "lucide-react";
 
+import { supabase } from "@/lib/supabase";
+
 export default function MenuPage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>(() => getStoredMenuItems());
   const [storedCategories, setStoredCategories] = useState<string[]>(() => getStoredCategories());
@@ -43,13 +45,34 @@ export default function MenuPage() {
   useEffect(() => {
     loadMenu();
 
+    const realtimeChannel = supabase
+      .channel("menu_page_realtime_stream")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "MenuItem" },
+        () => {
+          loadMenu();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "AddOn" },
+        () => {
+          loadMenu();
+        }
+      )
+      .subscribe();
+
     const unsubscribe = subscribePOSSync((type) => {
       if (type === "MENU_UPDATED" || type === "CATEGORY_UPDATED") {
         loadMenu();
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      supabase.removeChannel(realtimeChannel);
+      unsubscribe();
+    };
   }, []);
 
   const handleSaveItem = async (item: MenuItem) => {

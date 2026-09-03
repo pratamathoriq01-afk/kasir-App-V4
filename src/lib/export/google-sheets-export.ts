@@ -52,7 +52,7 @@ export async function exportTransactionsToGoogleSheets(
   rows.push(["Total Omzet Kotor (Revenue)", `Rp ${totalRevenue.toLocaleString("id-ID")}`]);
   rows.push(["Total Biaya Modal (HPP)", `Rp ${totalHpp.toLocaleString("id-ID")}`]);
   rows.push(["Total Laba Bersih (Net Profit)", `Rp ${totalNetProfit.toLocaleString("id-ID")}`]);
-  rows.push(["Total Pajak Resto 10%", `Rp ${totalTax.toLocaleString("id-ID")}`]);
+  rows.push(["Total Pajak Resto PB1", `Rp ${totalTax.toLocaleString("id-ID")}`]);
   rows.push(["Total Diskon Promo Terpakai", `Rp ${totalDiscount.toLocaleString("id-ID")}`]);
   rows.push(["Total Volume Transaksi", `${txCount} Nota`]);
   rows.push([]);

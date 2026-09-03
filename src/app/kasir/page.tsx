@@ -30,7 +30,9 @@ import MenuFormModal from "@/app/menu/components/MenuFormModal";
 import AddOnPickerModal from "./components/AddOnPickerModal";
 import AddOnManagementModal from "@/app/menu/components/AddOnManagementModal";
 import StoreOperationalModal from "@/app/menu/components/StoreOperationalModal";
-import { ArrowRight, ShoppingCart, Utensils, Bell, RefreshCw, Volume2, Sparkles, ShieldCheck, Plus, UtensilsCrossed, Clock, Store } from "lucide-react";
+import PrinterModal from "@/components/PrinterModal";
+import { printerManager } from "@/lib/printer/printer-manager";
+import { ArrowRight, ShoppingCart, Utensils, Bell, RefreshCw, Volume2, Sparkles, ShieldCheck, Plus, UtensilsCrossed, Clock, Store, Printer } from "lucide-react";
 
 export default function KasirPage() {
   // Initialize with cached local items for instant 0ms initial render without blank screen
@@ -61,6 +63,17 @@ export default function KasirPage() {
 
   // Mobile active tab ("menu" | "cart" | "orders")
   const [mobileTab, setMobileTab] = useState<"menu" | "cart" | "orders">("menu");
+
+  // Universal Printer Modal & Connection State
+  const [isPrinterModalOpen, setIsPrinterModalOpen] = useState<boolean>(false);
+  const [printerStatus, setPrinterStatus] = useState(() => printerManager.getPrinterStatus());
+
+  useEffect(() => {
+    const checkStatus = () => setPrinterStatus(printerManager.getPrinterStatus());
+    checkStatus();
+    const interval = setInterval(checkStatus, 2000);
+    return () => clearInterval(interval);
+  }, []);
 
   const {
     items,
@@ -106,8 +119,11 @@ export default function KasirPage() {
         (payload) => {
           console.log("⚡ [SUPABASE REALTIME WS EVENT RECEIVED]:", payload.eventType, payload.new);
           loadDigitalOrders();
-          warmUpAudioContext();
-          playNotificationChime();
+          // Only chime on new incoming orders (INSERT), avoid annoying repetitive chimes on status updates
+          if (payload.eventType === "INSERT") {
+            warmUpAudioContext();
+            playNotificationChime();
+          }
         }
       )
       .on(
@@ -122,6 +138,20 @@ export default function KasirPage() {
         { event: "*", schema: "public", table: "AddOn" },
         () => {
           loadAddOns();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "StoreSettings" },
+        () => {
+          // Handled via navbar sync
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "Voucher" },
+        () => {
+          // Realtime voucher sync
         }
       )
       .subscribe();
@@ -376,60 +406,60 @@ export default function KasirPage() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 space-y-2 h-full">
-      {/* Streamlined Single-Row Header Bar (Compact & High-Contrast) */}
-      <div className="bg-card p-2 sm:p-2.5 rounded-2xl border border-border shadow-xs flex items-center justify-between gap-2 shrink-0 transition-colors">
+      {/* Streamlined Single-Row Header Bar (Compact & Responsive on Mobile) */}
+      <div className="bg-card p-2 sm:p-2.5 rounded-2xl border border-border shadow-xs flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 transition-colors">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1.5 rounded-xl bg-primary text-primary-foreground font-black text-sm">
+          <div className="p-1.5 rounded-xl bg-primary text-primary-foreground font-black text-sm shrink-0">
             ⚡
           </div>
           <div className="min-w-0">
             <h1 className="text-xs sm:text-sm font-extrabold text-foreground truncate">
               Kasir POS Kedai Nyamleng
             </h1>
-            <p className="text-[10px] text-muted-foreground hidden sm:block truncate">
+            <p className="text-[10px] text-muted-foreground hidden md:block truncate">
               Realtime POS, sinkronisasi pesanan digital &amp; thermal printing.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Quick Add Menu Button (Core POS Edit Feature) */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Quick Add Menu Button */}
           <button
             type="button"
             onClick={() => {
               setItemToEdit(null);
               setIsMenuModalOpen(true);
             }}
-            className="py-1 px-2.5 sm:py-1.5 sm:px-3 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
-            title="Tambah Menu Makanan/Minuman Baru"
+            className="p-1.5 sm:py-1.5 sm:px-3 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+            title="Tambah Menu Baru"
           >
             <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span className="hidden sm:inline">+ Menu Baru</span>
+            <span className="hidden sm:inline">+ Menu</span>
           </button>
 
-          {/* Quick Add-On Management Button */}
+          {/* Quick Add-On Button */}
           <button
             type="button"
             onClick={() => setIsAddOnManagementOpen(true)}
-            className="py-1 px-2 sm:py-1.5 sm:px-2.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
-            title="Kelola Daftar Add-On & Topping"
+            className="p-1.5 sm:py-1.5 sm:px-2.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+            title="Kelola Add-On & Topping"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden sm:inline">Add-On</span>
           </button>
 
-          {/* Jam Operasional / Store Status Button */}
+          {/* Jam Operasional */}
           <button
             type="button"
             onClick={() => setIsStoreModalOpen(true)}
-            className="py-1 px-2 sm:py-1.5 sm:px-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
-            title="Atur Jam Buka / Tutup Operasional Kedai"
+            className="p-1.5 sm:py-1.5 sm:px-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+            title="Atur Jam Operasional Kedai"
           >
             <Clock className="w-3.5 h-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Jam Toko</span>
           </button>
 
-          {/* Audio Alert Trigger */}
+          {/* Audio Alarm */}
           <button
             type="button"
             onClick={() => {
@@ -438,17 +468,17 @@ export default function KasirPage() {
               playNotificationChime();
               requestPushNotificationPermission();
             }}
-            className="py-1 px-2 sm:py-1.5 sm:px-2.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1 border border-border cursor-pointer"
-            title="Aktifkan & Tes Audio Alarm"
+            className="p-1.5 sm:py-1.5 sm:px-2.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1 border border-border cursor-pointer"
+            title="Aktifkan Audio Notifikasi"
           >
             <Volume2 className="w-3.5 h-3.5 text-emerald-500 animate-pulse" />
             <span className="hidden sm:inline">Audio</span>
           </button>
 
-          {/* Dedicated Incoming Digital Orders Trigger Button */}
+          {/* Dedicated Incoming Digital Orders Trigger Button (Desktop View) */}
           <button
             onClick={() => setIsOrdersDrawerOpen(true)}
-            className={`py-1 px-2.5 sm:py-1.5 sm:px-3.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer ${
+            className={`hidden sm:flex py-1.5 px-3 rounded-xl text-xs font-extrabold transition-all items-center gap-1.5 shadow-xs cursor-pointer ${
               newOrdersCount > 0
                 ? "bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-amber-500/25 animate-pulse"
                 : "bg-slate-900 hover:bg-slate-800 text-white"
@@ -472,34 +502,34 @@ export default function KasirPage() {
         </div>
       </div>
 
-      {/* Mobile Top View Switcher (Visible only on mobile < lg screens) */}
-      <div className="lg:hidden bg-slate-900 p-1 rounded-xl flex gap-1 shadow-md shrink-0">
+      {/* Mobile Top View Switcher with Direct Printer Access (Visible on mobile < lg) */}
+      <div className="lg:hidden bg-slate-900 p-1 rounded-xl grid grid-cols-4 gap-1 shadow-md shrink-0">
         <button
           type="button"
           onClick={() => setMobileTab("menu")}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 ${
+          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
             mobileTab === "menu"
-              ? "bg-amber-500 text-slate-950 shadow-xs"
+              ? "bg-amber-500 text-slate-950 shadow-xs font-black"
               : "text-slate-400 hover:text-white"
           }`}
         >
-          <Utensils className="w-3.5 h-3.5" />
+          <Utensils className="w-3.5 h-3.5 shrink-0" />
           <span>Menu</span>
         </button>
 
         <button
           type="button"
           onClick={() => setMobileTab("cart")}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 relative ${
+          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 relative cursor-pointer ${
             mobileTab === "cart"
-              ? "bg-amber-500 text-slate-950 shadow-xs"
+              ? "bg-amber-500 text-slate-950 shadow-xs font-black"
               : "text-slate-400 hover:text-white"
           }`}
         >
-          <ShoppingCart className="w-3.5 h-3.5" />
+          <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
           <span>Keranjang</span>
           {totalItemsCount > 0 && (
-            <span className="px-1.5 py-0.2 text-[9px] font-black rounded-full bg-slate-950 text-amber-400 font-mono">
+            <span className="px-1 py-0 text-[9px] font-black rounded-full bg-slate-950 text-amber-400 font-mono">
               {totalItemsCount}
             </span>
           )}
@@ -508,15 +538,38 @@ export default function KasirPage() {
         <button
           type="button"
           onClick={() => setIsOrdersDrawerOpen(true)}
-          className="flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 bg-slate-800 text-amber-400 hover:bg-slate-700"
+          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 relative cursor-pointer ${
+            newOrdersCount > 0
+              ? "bg-amber-500 text-slate-950 font-black animate-pulse"
+              : "bg-slate-800 text-amber-400 hover:bg-slate-700"
+          }`}
         >
-          <Bell className="w-3.5 h-3.5" />
-          <span>Pesanan ({newOrdersCount})</span>
+          <Bell className="w-3.5 h-3.5 shrink-0" />
+          <span>Pesanan</span>
+          {newOrdersCount > 0 && (
+            <span className="px-1 py-0 text-[9px] font-black rounded-full bg-slate-950 text-amber-400 font-mono">
+              {newOrdersCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsPrinterModalOpen(true)}
+          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer border ${
+            printerStatus.isConnected
+              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+              : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
+          }`}
+        >
+          <Printer className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+          <span className={`w-1.5 h-1.5 rounded-full ${printerStatus.isConnected ? "bg-emerald-400 animate-pulse" : "bg-rose-500"}`} />
+          <span>Printer</span>
         </button>
       </div>
 
       {/* Main Grid Container - Viewport-Lock Layout (Never Requires Zoom In / Zoom Out) */}
-      <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden pb-16 lg:pb-0">
+      <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden pb-24 lg:pb-0">
         {/* Left Column: Menu Grid (7 cols desktop, 8 cols widescreen) */}
         <div
           className={`lg:col-span-7 xl:col-span-8 h-full min-h-0 overflow-hidden flex flex-col ${
@@ -550,9 +603,9 @@ export default function KasirPage() {
         </div>
       </div>
 
-      {/* Mobile Floating Sticky Bottom Bar (Only visible when viewing Menu Tab on small devices) */}
+      {/* Mobile Floating Sticky Bottom Bar (Above BottomNav, No Collision) */}
       {items.length > 0 && mobileTab === "menu" && (
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-slate-900/95 backdrop-blur-md text-white p-2.5 border-t border-slate-800 shadow-2xl flex items-center justify-between animate-in slide-in-from-bottom duration-200">
+        <div className="lg:hidden fixed bottom-16 left-2 right-2 z-30 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-2xl border border-amber-500/40 shadow-2xl flex items-center justify-between animate-in slide-in-from-bottom duration-200">
           <div
             onClick={() => setMobileTab("cart")}
             className="flex items-center gap-2 cursor-pointer"
@@ -562,7 +615,7 @@ export default function KasirPage() {
             </div>
             <div>
               <span className="text-[10px] text-slate-400 font-medium block">
-                {totalItemsCount} item
+                {totalItemsCount} item terpilih
               </span>
               <span className="text-sm font-black text-amber-400 font-mono">
                 Rp {getTotal().toLocaleString("id-ID")}
@@ -570,14 +623,23 @@ export default function KasirPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsPaymentModalOpen(true)}
-            className="py-2 px-3.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1 shadow-md active:scale-95 cursor-pointer"
-          >
-            <span>Bayar</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileTab("cart")}
+              className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs border border-slate-700 cursor-pointer"
+            >
+              Lihat
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPaymentModalOpen(true)}
+              className="py-1.5 px-3.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1 shadow-md active:scale-95 cursor-pointer"
+            >
+              <span>Bayar</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -650,6 +712,12 @@ export default function KasirPage() {
       <StoreOperationalModal
         isOpen={isStoreModalOpen}
         onClose={() => setIsStoreModalOpen(false)}
+      />
+
+      {/* Universal Printer Connection Modal */}
+      <PrinterModal
+        isOpen={isPrinterModalOpen}
+        onClose={() => setIsPrinterModalOpen(false)}
       />
     </div>
   );

@@ -55,7 +55,7 @@ export default function MenuFormModal({
 
   const [priceStr, setPriceStr] = useState<string>("15.000");
   const [hppStr, setHppStr] = useState<string>("8.000");
-  const [taxPercent, setTaxPercent] = useState<number>(10);
+  const [taxPercent, setTaxPercent] = useState<number>(0);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(true);
   const [allowedAddOnCategories, setAllowedAddOnCategories] = useState<string[]>([]);
@@ -90,7 +90,7 @@ export default function MenuFormModal({
       }
       setPriceStr(new Intl.NumberFormat("id-ID").format(itemToEdit.price || 0));
       setHppStr(new Intl.NumberFormat("id-ID").format(itemToEdit.hpp || 0));
-      setTaxPercent(itemToEdit.taxPercent ?? 10);
+      setTaxPercent(itemToEdit.taxPercent ?? 0);
       setImageUrl(itemToEdit.imageUrl || null);
       setIsActive(itemToEdit.isActive);
 
@@ -133,7 +133,7 @@ export default function MenuFormModal({
       setPriceStr("15.000");
       setHppStr("8.000");
       setTargetMargin(47);
-      setTaxPercent(10);
+      setTaxPercent(0);
       setImageUrl(null);
       setIsActive(true);
       setAllowedAddOnCategories([
@@ -636,50 +636,7 @@ export default function MenuFormModal({
               </div>
             </div>
 
-            {/* Tax Selector (Full Width on Desktop) */}
-            <div className="md:col-span-2 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-foreground block">
-                  Pajak Restoran / PPN (%)
-                </label>
-                <span className="text-xs text-muted-foreground font-medium">
-                  Dihitung dari subtotal pesanan
-                </span>
-              </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Input
-                    type="number"
-                    value={taxPercent}
-                    onChange={(e) => setTaxPercent(Number(e.target.value))}
-                    className="h-11 text-sm font-mono font-bold pr-7 bg-background rounded-xl w-full"
-                    min={0}
-                    max={100}
-                  />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-bold text-xs select-none">
-                    %
-                  </span>
-                </div>
-
-                <div className="flex gap-1.5">
-                  {[0, 5, 10, 11].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => setTaxPercent(pct)}
-                      className={`h-11 px-4 text-xs font-bold rounded-xl cursor-pointer transition-all ${
-                        taxPercent === pct
-                          ? "bg-primary text-primary-foreground font-black shadow-xs"
-                          : "bg-muted border border-border text-foreground hover:bg-muted/80"
-                      }`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Live Calculation Summary Breakdown Card */}
@@ -706,10 +663,10 @@ export default function MenuFormModal({
 
             <div>
               <span className="text-xs text-muted-foreground font-bold block mb-1">
-                Pajak Terkumpul
+                Status PB1
               </span>
-              <span className="font-mono font-bold text-foreground text-sm sm:text-base">
-                Rp {taxAmount.toLocaleString("id-ID")}
+              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm">
+                Bebas Pajak (0%)
               </span>
             </div>
           </div>

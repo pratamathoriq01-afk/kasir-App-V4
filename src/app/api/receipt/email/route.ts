@@ -137,7 +137,7 @@ export async function POST(request: Request) {
               ${
                 tax > 0
                   ? `<div style="display: flex; justify-content: space-between; margin-bottom: 5px; color: #64748b;">
-                      <span>PB1 / Pajak (10%)</span>
+                      <span>Pajak (PB1)</span>
                       <span style="font-family: monospace; font-weight: 600;">Rp ${Number(tax).toLocaleString("id-ID")}</span>
                     </div>`
                   : ""

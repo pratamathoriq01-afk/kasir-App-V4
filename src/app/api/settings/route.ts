@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { supabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 function jsonWithCors(data: any, status = 200) {
   return NextResponse.json(data, {

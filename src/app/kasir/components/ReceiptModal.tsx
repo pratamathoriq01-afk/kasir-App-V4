@@ -195,10 +195,12 @@ export default function ReceiptModal({
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between">
-                    <span>Pajak (10%):</span>
-                    <span>Rp {transaction.tax.toLocaleString("id-ID")}</span>
-                  </div>
+                  {Boolean(transaction.tax && transaction.tax > 0) && (
+                    <div className="flex justify-between">
+                      <span>Pajak (PB1):</span>
+                      <span>Rp {transaction.tax.toLocaleString("id-ID")}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-xs font-black border-t border-slate-800 pt-1 mt-1">
                     <span>TOTAL:</span>
                     <span>Rp {transaction.total.toLocaleString("id-ID")}</span>

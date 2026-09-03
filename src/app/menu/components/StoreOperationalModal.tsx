@@ -36,6 +36,7 @@ import {
 interface StoreOperationalModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSaved?: (updated: StoreSettings) => void;
 }
 
 const DEFAULT_DAYS: WeeklySchedule = [
@@ -51,6 +52,7 @@ const DEFAULT_DAYS: WeeklySchedule = [
 export default function StoreOperationalModal({
   isOpen,
   onClose,
+  onSaved,
 }: StoreOperationalModalProps) {
   const [settings, setSettings] = useState<StoreSettings>(() => getStoredStoreSettings());
   const [isOpenState, setIsOpenState] = useState<boolean>(true);
@@ -204,6 +206,9 @@ export default function StoreOperationalModal({
 
       // 0ms Optimistic UI + Instant Broadcast
       await saveStoreSettingsOptimistic(payload, settings);
+      if (onSaved) {
+        onSaved({ ...settings, ...payload });
+      }
       setSaveSuccess(true);
       setTimeout(() => {
         setSaveSuccess(false);

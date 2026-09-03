@@ -84,7 +84,7 @@ export async function exportTransactionsToExcel(
   const kpiRows: [string, number | string, number | string, string, string, string][] = [
     ["Total Omzet Penjualan Kotor", totalRevenue, 1.0, "100% Baseline", "NORMAL", "Total pendapatan penjualan kotor"],
     ["Total Biaya Modal (HPP)", totalHpp, hppPct, `${(hppPct * 100).toFixed(1)}% HPP`, hppPct < 0.5 ? "EFISIEN" : "TINGGI", hppPct < 0.5 ? "Pengendalian modal bahan baku efisien" : "Evaluasi supplier & porsi bahan"],
-    ["Total Pajak PPN 10%", totalTax, totalRevenue > 0 ? totalTax / totalRevenue : 0, "10.0%", "NORMAL", "Setoran pajak terkumpul"],
+    ["Pajak Resto (PB1)", totalTax, totalRevenue > 0 ? totalTax / totalRevenue : 0, totalTax > 0 ? "PB1" : "0%", totalTax > 0 ? "NORMAL" : "BEBAS PB1", totalTax > 0 ? "Setoran pajak terkumpul" : "UMKM Bebas PB1"],
     ["Total Laba Bersih (Net Profit)", totalNetProfit, gpmPct, `GPM ${(gpmPct * 100).toFixed(1)}%`, gpmPct >= 0.3 ? "EXCELLENT" : gpmPct >= 0.15 ? "SEHAT" : "RENDAH", gpmPct >= 0.3 ? "Profitabilitas bisnis sangat tinggi" : "Optimalkan menu margin tinggi"],
     ["Total Volume Transaksi", `${txCount} Nota`, "-", "Nota Terbit", "AKTIF", "Jumlah pesanan berhasil diproses"],
     ["Rata-Rata Belanja (AOV)", avgOrderValue, "-", "Per Transaksi", avgOrderValue >= 35000 ? "HIGH SPEND" : "NORMAL", "Nilai rata-rata belanja pelanggan"],

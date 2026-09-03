@@ -4,11 +4,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
-import { ShoppingCart, ClipboardList, BarChart3, Usb, Bluetooth, Cpu, Clock, Store } from "lucide-react";
+import { ShoppingCart, ClipboardList, BarChart3, Usb, Bluetooth, Cpu, Clock, Store, Printer } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { connectUSBPrinter } from "@/lib/printer/usb-printer";
-import { connectBluetoothPrinter } from "@/lib/printer/bluetooth-printer";
-import { connectSerialPrinter } from "@/lib/printer/serial-printer";
+import { printerManager } from "@/lib/printer/printer-manager";
 import {
   fetchStoreSettingsFromDB,
   getStoredStoreSettings,
@@ -16,13 +14,12 @@ import {
 } from "@/lib/data-service";
 import { StoreSettings } from "@/types";
 import StoreOperationalModal from "@/app/menu/components/StoreOperationalModal";
+import PrinterModal from "@/components/PrinterModal";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const [usbConnected, setUsbConnected] = useState<boolean>(false);
-  const [btConnected, setBtConnected] = useState<boolean>(false);
-  const [serialConnected, setSerialConnected] = useState<boolean>(false);
-  const [printerMsg, setPrinterMsg] = useState<string>("");
+  const [printerStatus, setPrinterStatus] = useState(() => printerManager.getPrinterStatus());
+  const [isPrinterModalOpen, setIsPrinterModalOpen] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<string>("");
 
   // Store Operational State
@@ -64,72 +61,16 @@ export default function Navbar() {
     };
   }, []);
 
-  // Auto-restore printer connection status on mount / page refresh
+  // Verified Physical Printer Connection Monitoring (Accurate real status, no false positives)
   useEffect(() => {
-    const autoRestore = async () => {
-      const preferred = localStorage.getItem("preferred_printer_method");
-      try {
-        const { printerManager } = await import("@/lib/printer/printer-manager");
-        await printerManager.autoRestorePairedDevices();
-
-        const status = printerManager.getPrinterStatus();
-        if (status.isUsb) setUsbConnected(true);
-        if (status.isSerial) setSerialConnected(true);
-        if (status.isBt) setBtConnected(true);
-
-        if (!status.isUsb && !status.isSerial && !status.isBt && preferred) {
-          if (preferred === "usb") setUsbConnected(true);
-          if (preferred === "serial") setSerialConnected(true);
-          if (preferred === "bluetooth") setBtConnected(true);
-        }
-      } catch (e) {
-        console.warn("Auto restore printer notice:", e);
-      }
+    const checkPrinter = () => {
+      setPrinterStatus(printerManager.getPrinterStatus());
     };
-    autoRestore();
+
+    checkPrinter();
+    const interval = setInterval(checkPrinter, 2000);
+    return () => clearInterval(interval);
   }, []);
-
-  const handleConnectUsb = async () => {
-    try {
-      const success = await connectUSBPrinter();
-      if (success) {
-        setUsbConnected(true);
-        localStorage.setItem("preferred_printer_method", "usb");
-        setPrinterMsg("USB Terhubung!");
-        setTimeout(() => setPrinterMsg(""), 4000);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleConnectSerial = async () => {
-    try {
-      const success = await connectSerialPrinter();
-      if (success) {
-        setSerialConnected(true);
-        localStorage.setItem("preferred_printer_method", "serial");
-        setPrinterMsg("Port COM Terhubung!");
-        setTimeout(() => setPrinterMsg(""), 4000);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleConnectBt = async () => {
-    try {
-      const success = await connectBluetoothPrinter();
-      if (success) {
-        setBtConnected(true);
-        localStorage.setItem("preferred_printer_method", "bluetooth");
-        setPrinterMsg("Bluetooth Terhubung!");
-        setTimeout(() => setPrinterMsg(""), 4000);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   const navLinks = [
     {
@@ -157,24 +98,24 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md text-white shadow-lg shadow-slate-950/10 border-b border-slate-800/80 dark:border-slate-800 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
             {/* Logo & Identity */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-amber-500/20 shrink-0 bg-white ring-2 ring-amber-500/30">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl overflow-hidden shadow-lg shadow-amber-500/20 shrink-0 bg-white ring-2 ring-amber-500/30">
                 <Image
                   src="/logo.png"
                   alt="Kedai Nyamleng Logo"
                   width={40}
                   height={40}
-                  className="w-10 h-10 object-cover"
+                  className="w-8 h-8 sm:w-10 sm:h-10 object-cover"
                   priority
                 />
               </div>
-              <div>
-                <h1 className="text-sm sm:text-lg font-bold tracking-tight text-white flex items-center gap-1.5 sm:gap-2">
-                  <span className="truncate max-w-[120px] sm:max-w-none font-extrabold tracking-tight">Kedai Nyamleng</span>
-                  <span className="bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full border border-amber-500/30 shrink-0">
+              <div className="min-w-0">
+                <h1 className="text-xs sm:text-base font-bold tracking-tight text-white flex items-center gap-1.5 sm:gap-2">
+                  <span className="truncate max-w-[100px] sm:max-w-none font-extrabold tracking-tight">Kedai Nyamleng</span>
+                  <span className="bg-amber-500/20 text-amber-300 text-[9px] sm:text-xs font-bold px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full border border-amber-500/30 shrink-0">
                     POS v4
                   </span>
                   
@@ -182,7 +123,7 @@ export default function Navbar() {
                   <button
                     type="button"
                     onClick={() => setIsStoreModalOpen(true)}
-                    className={`cursor-pointer text-[10px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1 transition-all active:scale-95 ${
+                    className={`cursor-pointer text-[9px] sm:text-xs font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 transition-all active:scale-95 shrink-0 ${
                       isStoreOpen
                         ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
                         : "bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30 animate-pulse"
@@ -190,99 +131,64 @@ export default function Navbar() {
                     title="Atur Jam Buka / Tutup Operasional Toko"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${isStoreOpen ? "bg-emerald-400 animate-pulse" : "bg-rose-400"}`} />
-                    <span>{isStoreOpen ? `Buka (${openTime}-${closeTime})` : "Tutup"}</span>
+                    <span className="hidden sm:inline">{isStoreOpen ? `Buka (${openTime}-${closeTime})` : "Tutup"}</span>
+                    <span className="sm:hidden">{isStoreOpen ? "Buka" : "Tutup"}</span>
                   </button>
                 </h1>
                 {currentTime && (
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-amber-400/90 font-mono font-medium truncate max-w-[180px] sm:max-w-none">
+                  <div className="hidden sm:flex items-center gap-1 text-[10px] sm:text-[11px] text-amber-400/90 font-mono font-medium truncate">
                     <Clock className="w-3 h-3 text-amber-400 animate-pulse shrink-0" />
-                    <span className="hidden sm:inline">{currentTime}</span>
-                    <span className="sm:hidden">{currentTime.split(" • ")[1] || currentTime}</span>
+                    <span>{currentTime}</span>
                   </div>
                 )}
               </div>
             </div>
 
             {/* Center/Right Section: Hardware Controls, Theme Switcher & Nav */}
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* Desktop Printer Hardware Status Controls */}
-              <div className="hidden lg:flex items-center gap-2 bg-slate-800/80 dark:bg-slate-900/90 px-3 py-1.5 rounded-xl border border-slate-700/60 shadow-inner">
-                <span className="text-[11px] font-medium text-slate-400 mr-0.5">Printer:</span>
-                
-                <button
-                  type="button"
-                  onClick={handleConnectUsb}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    usbConnected
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                      : "bg-slate-700/80 hover:bg-slate-600/80 text-slate-300 border border-slate-600/60"
-                  }`}
-                  title="Hubungkan Printer Thermal via WebUSB"
-                >
-                  <Usb className="w-3.5 h-3.5" />
-                  <span>{usbConnected ? "USB Aktif" : "Tes USB"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleConnectSerial}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    serialConnected
-                      ? "bg-teal-500/20 text-teal-300 border border-teal-500/30"
-                      : "bg-slate-700/80 hover:bg-slate-600/80 text-slate-300 border border-slate-600/60"
-                  }`}
-                  title="Hubungkan Printer Thermal via Web Serial (COM Port)"
-                >
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>{serialConnected ? "COM Aktif" : "Tes COM"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleConnectBt}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    btConnected
-                      ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                      : "bg-slate-700/80 hover:bg-slate-600/80 text-slate-300 border border-slate-600/60"
-                  }`}
-                  title="Hubungkan Printer Thermal via Bluetooth"
-                >
-                  <Bluetooth className="w-3.5 h-3.5" />
-                  <span>{btConnected ? "BT Aktif" : "Tes BT"}</span>
-                </button>
-
-                {printerMsg && (
-                  <span className="text-[11px] text-amber-300 font-semibold animate-pulse ml-1">
-                    {printerMsg}
-                  </span>
-                )}
-              </div>
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              {/* Universal Printer Hardware Status Button (Always Visible on Mobile & Desktop) */}
+              <button
+                type="button"
+                onClick={() => setIsPrinterModalOpen(true)}
+                className={`flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer border ${
+                  printerStatus.isConnected
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30 shadow-xs"
+                    : "bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700/80"
+                }`}
+                title="Status & Pengaturan Printer Thermal Kasir"
+              >
+                <Printer className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                <span className={`w-2 h-2 rounded-full shrink-0 ${printerStatus.isConnected ? "bg-emerald-400 animate-pulse" : "bg-rose-500"}`} />
+                <span className="hidden sm:inline">
+                  {printerStatus.isConnected ? `${printerStatus.activeType} Aktif` : "Printer Offline"}
+                </span>
+                <span className="sm:hidden text-[10.5px]">
+                  {printerStatus.isConnected ? printerStatus.activeType : "Printer"}
+                </span>
+              </button>
 
               {/* Theme Toggle Button (Light / Dark / System Auto) */}
               <ThemeToggle />
 
-              {/* Navigation Links with Active State & Compact Mobile View */}
-              <nav className="flex items-center space-x-1 sm:space-x-2">
+              {/* Navigation Links with Active State (Desktop View) */}
+              <nav className="hidden md:flex items-center space-x-1 sm:space-x-1.5">
                 {navLinks.map((link) => {
                   const Icon = link.icon;
                   const isActive = pathname === link.href || pathname.startsWith(link.href);
-
-                  const mobileLabel = link.href === "/kasir" ? "Kasir" : link.href === "/menu" ? "Menu" : "Laporan";
 
                   return (
                     <Link
                       key={link.href}
                       href={link.href}
                       prefetch={true}
-                      className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-xl transition-all duration-150 transform active:scale-95 cursor-pointer select-none ${
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-all duration-150 transform active:scale-95 cursor-pointer select-none ${
                         isActive
-                          ? "bg-emerald-700 text-white dark:bg-amber-400 dark:text-slate-950 shadow-md shadow-emerald-900/30 dark:shadow-amber-500/25 scale-[1.02]"
+                          ? "bg-emerald-700 text-white dark:bg-amber-400 dark:text-slate-950 shadow-md shadow-emerald-900/30 dark:shadow-amber-500/25"
                           : "text-slate-300 hover:text-white hover:bg-slate-800/80 active:bg-slate-800"
                       }`}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white dark:text-slate-950" : "text-amber-400"}`} />
-                      <span className="hidden sm:inline">{link.label}</span>
-                      <span className="sm:hidden">{mobileLabel}</span>
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{link.label}</span>
                     </Link>
                   );
                 })}
@@ -296,8 +202,17 @@ export default function Navbar() {
       <StoreOperationalModal
         isOpen={isStoreModalOpen}
         onClose={() => setIsStoreModalOpen(false)}
+        onSaved={(updated) => setStoreSettings(updated)}
+      />
+
+      {/* Universal Printer Hardware Connection Modal */}
+      <PrinterModal
+        isOpen={isPrinterModalOpen}
+        onClose={() => {
+          setIsPrinterModalOpen(false);
+          setPrinterStatus(printerManager.getPrinterStatus());
+        }}
       />
     </>
   );
 }
-

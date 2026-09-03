@@ -244,7 +244,9 @@ export async function buildCustomerReceiptESCPOS(
   if (transaction.discountAmount > 0) {
     parts.push(encBytes(fmtRow("Diskon:", `-Rp ${transaction.discountAmount.toLocaleString("id-ID")}`)));
   }
-  parts.push(encBytes(fmtRow("Pajak (10%):", `Rp ${transaction.tax.toLocaleString("id-ID")}`)));
+  if (transaction.tax > 0) {
+    parts.push(encBytes(fmtRow("Pajak:", `Rp ${transaction.tax.toLocaleString("id-ID")}`)));
+  }
   parts.push(encBytes(divider("=", CHARS_PER_LINE)));
 
   parts.push(ESC_BOLD_ON);

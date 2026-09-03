@@ -1,4 +1,4 @@
-﻿import jsPDF from "jspdf";
+import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { Transaction } from "@/types";
 
@@ -161,7 +161,7 @@ export async function exportTransactionsToPDF(
       ["Total Omzet Penjualan (Kotor)", fmt(totalRevenue), "100.0%", "Baseline Omzet", "NORMAL"],
       ["Total Biaya Modal (HPP)", fmt(totalHpp), `${hppPct.toFixed(1)}%`, "< 50.0% HPP", hppPct < 50 ? "EFISIEN" : "PERHATIKAN"],
       ["Laba Bersih (Net Profit)", fmt(totalNetProfit), `${gpmPct.toFixed(1)}%`, "GPM >= 20%", gpmPct >= 30 ? "EXCELLENT" : gpmPct >= 20 ? "SEHAT" : "RENDAH"],
-      ["Setoran Pajak PPN (10%)", fmt(totalTax), `${totalRevenue > 0 ? ((totalTax / totalRevenue) * 100).toFixed(1) : 0}%`, "10.0% PPN", "TERKUMPUL"],
+      ["Pajak Resto (PB1)", fmt(totalTax), totalTax > 0 && totalRevenue > 0 ? `${((totalTax / totalRevenue) * 100).toFixed(1)}%` : "0%", totalTax > 0 ? "PB1 Terkumpul" : "Bebas PB1", totalTax > 0 ? "TERKUMPUL" : "NON-PKP"],
       ["Total Diskon Promo", fmt(totalDiscount), `${totalRevenue > 0 ? ((totalDiscount / totalRevenue) * 100).toFixed(1) : 0}%`, "< 10.0% Diskon", "TERKENDALI"],
       ["Rata-Rata Nilai Transaksi (AOV)", fmt(avgOrderValue), "\u2014", "Per Nota", avgOrderValue >= 30000 ? "HIGH SPEND" : "NORMAL"],
     ],

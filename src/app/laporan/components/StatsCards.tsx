@@ -81,18 +81,20 @@ export default function StatsCards({
         <span className="text-[10px] text-muted-foreground block truncate">Persentase Laba Netto Usaha</span>
       </Card>
 
-      {/* Pajak Terkumpul */}
+      {/* Status Pajak PB1 */}
       <Card className="p-4 space-y-2 col-span-2 lg:col-span-1 bg-card border-border hover:border-blue-400 transition-colors">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground">Pajak (10%)</span>
+          <span className="text-xs font-semibold text-muted-foreground">Pajak PB1</span>
           <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
             <ShieldCheck className="w-4 h-4" />
           </div>
         </div>
         <h3 className="text-lg font-extrabold text-foreground font-mono">
-          Rp {totalTax.toLocaleString("id-ID")}
+          {totalTax > 0 ? `Rp ${totalTax.toLocaleString("id-ID")}` : "0% (Bebas PB1)"}
         </h3>
-        <span className="text-[10px] text-muted-foreground block truncate">Titipan dari pembeli</span>
+        <span className="text-[10px] text-muted-foreground block truncate">
+          {totalTax > 0 ? "Riwayat transaksi lampau" : "UMKM Non-PKP Bebas Pajak"}
+        </span>
       </Card>
     </div>
   );

@@ -146,10 +146,11 @@ export async function POST(request: Request) {
 
     const transactionId = body.id || `trx-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
     const subtotal = Number(body.subtotal) || 0;
+    const discountAmount = Number(body.discountAmount || 0);
     const tax = Number(body.tax) || 0;
-    const total = Number(body.total) || (subtotal + tax);
+    const total = Number(body.total) || Math.max(0, subtotal - discountAmount);
     const hppTotal = Number(body.hppTotal) || 0;
-    // SAK EMKM Real Net Profit: (Total - Tax) - HPP (Excludes Tax)
+    // SAK EMKM Real Net Profit: (Total - Tax) - HPP
     const netProfit = (total - tax) - hppTotal;
 
     // Initial status: all buyer online orders MUST be NEW_ORDER

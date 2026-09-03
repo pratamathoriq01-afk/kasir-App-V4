@@ -40,10 +40,22 @@ export default function IncomingOrdersDrawer({
   const handleDirectPrint = async (trx: Transaction, mode: "customer" | "kitchen") => {
     const id = trx.id || trx.orderNumber;
     setPrintingId(`${id}-${mode}`);
+
+    // Instant connection check (<1ms) to eliminate freeze/delay if printer is offline
+    const isConnected = printerManager.isConnected();
+    if (!isConnected) {
+      showNotificationToast("⚠️ Printer thermal offline. Membuka nota...");
+      onPrintReceipt(trx);
+      setPrintingId(null);
+      return;
+    }
+
     showNotificationToast(`🖨️ Mencetak ${mode === "kitchen" ? "Nota Dapur" : "Struk"} #${trx.orderNumber}...`);
     try {
       const success = await printerManager.print(trx, mode);
-      if (!success) {
+      if (success) {
+        showNotificationToast(`✅ Nota #${trx.orderNumber} berhasil dicetak!`);
+      } else {
         onPrintReceipt(trx);
       }
     } catch (err) {

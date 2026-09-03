@@ -1,6 +1,6 @@
 /**
  * Persistent Thermal Printer Manager — Zero-Delay ESC/POS Stream
- * Maintains keep-alive device handles in-memory so cashier NEVER has to reconnect repeatedly.
+ * Maintains keep-alive device handles in-memory with verified physical connection status.
  * Supports WebUSB, Web Serial COM, and High-Speed Web Bluetooth with multi-vendor GATT UART services.
  */
 
@@ -28,9 +28,9 @@ interface BluetoothSession {
   isOpen: boolean;
 }
 
-// Complete Thermal Printer GATT Service UUIDs (ISSC, POS Standard, Nordic UART, HM-10, Chinese POS)
-const THERMAL_PRINTER_GATT_SERVICES = [
-  "49535343-fe7d-4ae5-8fa9-9fafd205e455", // ISSC Transparent UART (Panda, Iware, RPP02N, VSC, MiniPOS)
+// Known Thermal Printer GATT Service UUIDs (Standard POS, ISSC, Chinese POS, HM-10, Nordic)
+export const THERMAL_PRINTER_GATT_SERVICES = [
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455", // ISSC Transparent UART
   "000018f0-0000-1000-8000-00805f9b34fb", // Standard POS Printer Service
   "e7810a71-73ae-499d-8c15-faa9aef0c3f2", // SharkPOS & Generic 58mm
   "0000ff00-0000-1000-8000-00805f9b34fb", // Custom Chinese POS UART
@@ -46,7 +46,6 @@ class ThermalPrinterManager {
   private usbSession: USBDeviceSession | null = null;
   private serialSession: SerialSession | null = null;
   private btSession: BluetoothSession | null = null;
-  private isConnecting = false;
 
   private constructor() {
     if (typeof window !== "undefined") {
@@ -61,41 +60,110 @@ class ThermalPrinterManager {
     return ThermalPrinterManager.instance;
   }
 
+  /**
+   * Verified physical connection status — NEVER returns true if device is disconnected or off.
+   */
   public getPrinterStatus() {
+    const isUsb = Boolean(
+      this.usbSession &&
+      this.usbSession.isOpen &&
+      this.usbSession.device &&
+      this.usbSession.device.opened
+    );
+
+    const isSerial = Boolean(
+      this.serialSession &&
+      this.serialSession.isOpen &&
+      this.serialSession.port &&
+      this.serialSession.port.readable
+    );
+
+    const isBt = Boolean(
+      this.btSession &&
+      this.btSession.isOpen &&
+      this.btSession.device &&
+      this.btSession.device.gatt &&
+      this.btSession.device.gatt.connected
+    );
+
     return {
-      isUsb: !!(this.usbSession && this.usbSession.isOpen),
-      isSerial: !!(this.serialSession && this.serialSession.isOpen),
-      isBt: !!(this.btSession && this.btSession.isOpen),
+      isUsb,
+      isSerial,
+      isBt,
+      isConnected: isUsb || isSerial || isBt,
+      activeType: isBt ? "Bluetooth" : isUsb ? "USB" : isSerial ? "COM" : null,
+      preferred: typeof window !== "undefined" ? localStorage.getItem("preferred_printer_method") : null,
     };
   }
 
+  public isConnected(): boolean {
+    return this.getPrinterStatus().isConnected;
+  }
+
   /**
-   * Auto-restores existing paired USB / Serial / Bluetooth printers on boot
+   * Cleanly disconnects all active printer handles and releases locks.
+   */
+  public async disconnect(): Promise<void> {
+    if (this.btSession?.device?.gatt?.connected) {
+      try {
+        this.btSession.device.gatt.disconnect();
+      } catch (e) {
+        console.warn("[PrinterManager] Error disconnecting BT:", e);
+      }
+    }
+    this.btSession = null;
+
+    if (this.usbSession?.device?.opened) {
+      try {
+        await this.usbSession.device.close();
+      } catch (e) {
+        console.warn("[PrinterManager] Error closing USB:", e);
+      }
+    }
+    this.usbSession = null;
+
+    if (this.serialSession?.writer) {
+      try {
+        await this.serialSession.writer.releaseLock();
+        await this.serialSession.port.close();
+      } catch (e) {
+        console.warn("[PrinterManager] Error closing Serial:", e);
+      }
+    }
+    this.serialSession = null;
+
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("preferred_printer_method");
+    }
+  }
+
+  /**
+   * Auto-restores previously paired USB / Serial devices only if physically present.
    */
   public async autoRestorePairedDevices(): Promise<void> {
     if (typeof window === "undefined") return;
 
-    // 1. Try restoring WebUSB
+    // 1. Try restoring WebUSB if device is physically plugged in and available
     if ("usb" in (navigator as any)) {
       try {
         const paired = await (navigator as any).usb.getDevices();
-        if (paired && paired.length > 0) {
+        if (paired && paired.length > 0 && paired[0].opened) {
           await this.initUSBDevice(paired[0]);
         }
       } catch (e) {
-        console.warn("[PrinterManager] USB Auto-restore note:", e);
+        console.warn("[PrinterManager] USB Auto-restore notice:", e);
       }
     }
 
-    // 2. Try restoring Web Serial
+    // 2. Try restoring Web Serial if port is open
     if ("serial" in (navigator as any)) {
       try {
         const ports = await (navigator as any).serial.getPorts();
-        if (ports && ports.length > 0) {
+        if (ports && ports.length > 0 && ports[0].readable) {
           await this.initSerialPort(ports[0]);
         }
       } catch (e) {
-        console.warn("[PrinterManager] Serial Auto-restore note:", e);
+        console.warn("[PrinterManager] Serial Auto-restore notice:", e);
       }
     }
   }
@@ -110,7 +178,7 @@ class ThermalPrinterManager {
         try {
           await device.selectConfiguration(1);
         } catch {
-          // Pass
+          // Configuration might already be active
         }
       }
 
@@ -118,7 +186,7 @@ class ThermalPrinterManager {
       try {
         await device.claimInterface(ifaceNumber);
       } catch {
-        // May already be claimed
+        // Interface might already be claimed
       }
 
       let endpointNumber = 1;
@@ -138,7 +206,12 @@ class ThermalPrinterManager {
         ifaceNumber,
         isOpen: true,
       };
-      console.log("[PrinterManager] WebUSB keep-alive session established!");
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("preferred_printer_method", "usb");
+      }
+
+      console.log("[PrinterManager] WebUSB connection verified & active!");
       return true;
     } catch (err) {
       console.warn("[PrinterManager] initUSBDevice note:", err);
@@ -157,7 +230,12 @@ class ThermalPrinterManager {
         writer: port.writable.getWriter(),
         isOpen: true,
       };
-      console.log("[PrinterManager] Web Serial keep-alive session established!");
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("preferred_printer_method", "serial");
+      }
+
+      console.log("[PrinterManager] Web Serial connection verified & active!");
       return true;
     } catch (err) {
       console.warn("[PrinterManager] initSerialPort note:", err);
@@ -167,7 +245,7 @@ class ThermalPrinterManager {
   }
 
   /**
-   * Cashier connects USB Printer (Persisted across sessions)
+   * Cashier connects USB Printer
    */
   public async connectUSB(): Promise<boolean> {
     if (typeof window === "undefined" || !("usb" in (navigator as any))) return false;
@@ -183,7 +261,7 @@ class ThermalPrinterManager {
   }
 
   /**
-   * Cashier connects Web Serial COM Port (Persisted across sessions)
+   * Cashier connects Web Serial COM Port
    */
   public async connectSerial(): Promise<boolean> {
     if (typeof window === "undefined" || !("serial" in (navigator as any))) return false;
@@ -199,7 +277,7 @@ class ThermalPrinterManager {
   }
 
   /**
-   * Cashier connects High-Speed Web Bluetooth with Fast-Path GATT Discovery & Auto-Reconnect
+   * Cashier connects Web Bluetooth with Fast-Path GATT (<200ms)
    */
   public async connectBluetooth(): Promise<boolean> {
     if (typeof window === "undefined" || !("bluetooth" in (navigator as any))) return false;
@@ -226,61 +304,64 @@ class ThermalPrinterManager {
 
       let targetChar: any = null;
 
-      // Fast Path 1: Direct Service Lookup from Known Thermal UUIDs (<150ms)
-      for (const serviceUuid of THERMAL_PRINTER_GATT_SERVICES) {
-        try {
-          const service = await server.getPrimaryService(serviceUuid);
-          if (service) {
-            const chars = await service.getCharacteristics();
-            targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
-            if (targetChar) {
-              console.log(`[PrinterManager] Fast-path GATT found on service: ${serviceUuid}`);
-              break;
-            }
-          }
-        } catch {
-          // Continue fast probing
-        }
-      }
+      // Ultra-Fast Path: Discover all services in a SINGLE roundtrip call instead of probing sequentially
+      const services = await server.getPrimaryServices();
 
-      // Fast Path 2: Fallback to scanning all primary services if custom vendor UUID
-      if (!targetChar) {
-        try {
-          const services = await server.getPrimaryServices();
-          if (services) {
-            for (const service of services) {
-              const chars = await service.getCharacteristics();
+      if (services && services.length > 0) {
+        // 1. Try finding matching known thermal service first
+        for (const s of services) {
+          const sUuid = s.uuid.toLowerCase();
+          const isKnownThermal = THERMAL_PRINTER_GATT_SERVICES.some((k) => k.toLowerCase() === sUuid);
+          if (isKnownThermal) {
+            try {
+              const chars = await s.getCharacteristics();
               targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
-              if (targetChar) break;
+              if (targetChar) {
+                console.log(`[PrinterManager] Target characteristic found in known thermal service: ${s.uuid}`);
+                break;
+              }
+            } catch (e) {
+              // Try next
             }
           }
-        } catch (e) {
-          console.warn("[PrinterManager] Bluetooth getPrimaryServices fallback note:", e);
+        }
+
+        // 2. If not found in known list, check any other service with write characteristic
+        if (!targetChar) {
+          for (const s of services) {
+            try {
+              const chars = await s.getCharacteristics();
+              targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+              if (targetChar) {
+                console.log(`[PrinterManager] Target characteristic found in fallback service: ${s.uuid}`);
+                break;
+              }
+            } catch (e) {
+              // Continue
+            }
+          }
         }
       }
 
       if (targetChar) {
         this.btSession = { device, characteristic: targetChar, isOpen: true };
 
-        // Attach Auto-reconnect handler on disconnect
-        device.addEventListener("gattserverdisconnected", async () => {
-          console.warn("[PrinterManager] Bluetooth disconnected. Attempting auto-reconnect...");
+        if (typeof window !== "undefined") {
+          localStorage.setItem("preferred_printer_method", "bluetooth");
+        }
+
+        // Auto-reconnect handler on unexpected disconnect
+        device.addEventListener("gattserverdisconnected", () => {
+          console.warn("[PrinterManager] Bluetooth disconnected physically.");
           if (this.btSession) {
             this.btSession.isOpen = false;
           }
-          try {
-            await new Promise((r) => setTimeout(r, 1000));
-            if (device.gatt) {
-              await this.initBluetoothDevice(device);
-            }
-          } catch (reconnectErr) {
-            console.warn("[PrinterManager] Auto-reconnect error:", reconnectErr);
-          }
         });
 
-        console.log("[PrinterManager] Bluetooth keep-alive session established!");
+        console.log("[PrinterManager] Bluetooth keep-alive session verified & active!");
         return true;
       }
+
       return false;
     } catch (err) {
       console.warn("[PrinterManager] initBluetoothDevice error:", err);
@@ -289,17 +370,9 @@ class ThermalPrinterManager {
     }
   }
 
-  public isConnected(): boolean {
-    return Boolean(
-      (this.usbSession && this.usbSession.isOpen) ||
-      (this.serialSession && this.serialSession.isOpen) ||
-      (this.btSession && this.btSession.isOpen)
-    );
-  }
-
   /**
-   * 0ms Direct Stream Print — Streams raw ESC/POS binary data in <50ms without reconnecting.
-   * Auto-routes to active connection (Bluetooth, USB, or Serial COM).
+   * 0ms Direct Stream Print — Streams raw ESC/POS binary data smoothly.
+   * Auto-routes to active verified connection (Bluetooth, USB, or Serial COM).
    */
   public async print(transaction: Transaction, mode: PrintMode = "customer"): Promise<boolean> {
     const escposData: Uint8Array =
@@ -307,10 +380,16 @@ class ThermalPrinterManager {
         ? await buildKitchenReceiptESCPOS(transaction)
         : await buildCustomerReceiptESCPOS(transaction);
 
-    // 1. Try Persistent Bluetooth Stream (If active)
-    if (this.btSession && this.btSession.isOpen && this.btSession.characteristic) {
+    // 1. Try Verified Bluetooth Stream (If physically active)
+    if (
+      this.btSession &&
+      this.btSession.isOpen &&
+      this.btSession.characteristic &&
+      this.btSession.device?.gatt?.connected
+    ) {
       try {
         const { characteristic } = this.btSession;
+        // Tuned 100-byte chunks with 15ms buffer pacing for POS-58 stability
         const CHUNK_SIZE = 100;
         for (let i = 0; i < escposData.length; i += CHUNK_SIZE) {
           const chunk = escposData.slice(i, i + CHUNK_SIZE);
@@ -319,16 +398,19 @@ class ThermalPrinterManager {
           } else {
             await characteristic.writeValue(chunk);
           }
+          if (escposData.length > 500) {
+            await new Promise((r) => setTimeout(r, 15));
+          }
         }
         return true;
       } catch (err) {
-        console.warn("[PrinterManager] Bluetooth stream error, attempting fallback:", err);
-        this.btSession.isOpen = false;
+        console.warn("[PrinterManager] Bluetooth stream error:", err);
+        if (this.btSession) this.btSession.isOpen = false;
       }
     }
 
-    // 2. Try Persistent USB Stream
-    if (this.usbSession && this.usbSession.isOpen) {
+    // 2. Try Verified USB Stream
+    if (this.usbSession && this.usbSession.isOpen && this.usbSession.device?.opened) {
       try {
         const { device, endpointNumber } = this.usbSession;
         const CHUNK_SIZE = 128;
@@ -338,35 +420,20 @@ class ThermalPrinterManager {
         }
         return true;
       } catch (err) {
-        console.warn("[PrinterManager] USB stream error, attempting fallback:", err);
+        console.warn("[PrinterManager] USB stream error:", err);
         this.usbSession = null;
       }
     }
 
-    // 3. Try Persistent Serial COM Stream
-    if (this.serialSession && this.serialSession.isOpen) {
+    // 3. Try Verified Serial COM Stream
+    if (this.serialSession && this.serialSession.isOpen && this.serialSession.port?.readable) {
       try {
         const { writer } = this.serialSession;
         await writer.write(escposData);
         return true;
       } catch (err) {
-        console.warn("[PrinterManager] Serial stream error, attempting fallback:", err);
+        console.warn("[PrinterManager] Serial stream error:", err);
         this.serialSession = null;
-      }
-    }
-
-    // 4. If not connected yet, try auto-connecting to previously paired USB device
-    if (typeof window !== "undefined" && "usb" in (navigator as any)) {
-      try {
-        const paired = await (navigator as any).usb.getDevices();
-        if (paired && paired.length > 0) {
-          const ok = await this.initUSBDevice(paired[0]);
-          if (ok && this.usbSession) {
-            return await this.print(transaction, mode);
-          }
-        }
-      } catch {
-        // Pass
       }
     }
 

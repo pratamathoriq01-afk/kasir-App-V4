@@ -194,25 +194,20 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   getTaxAmount: () => {
-    const subtotal = get().getSubtotal();
-    const discount = get().getDiscountAmount();
-    const taxableAmount = Math.max(0, subtotal - discount);
-    return Math.round(taxableAmount * 0.1);
+    return 0; // PB1 10% dihapus total (Bebas Pajak UMKM)
   },
 
   getTotal: () => {
     const subtotal = get().getSubtotal();
     const discount = get().getDiscountAmount();
-    const tax = get().getTaxAmount();
-    return Math.max(0, subtotal - discount + tax);
+    return Math.max(0, subtotal - discount);
   },
 
   getNetProfit: () => {
-    const total = get().getTotal();
-    const tax = get().getTaxAmount();
+    const subtotal = get().getSubtotal();
+    const discount = get().getDiscountAmount();
     const hpp = get().getHppTotal();
-    const revenueBeforeTax = total - tax;
-    return revenueBeforeTax - hpp;
+    return Math.max(0, subtotal - discount) - hpp;
   },
 
   getChange: () => {
