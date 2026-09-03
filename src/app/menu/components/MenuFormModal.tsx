@@ -31,13 +31,13 @@ const CATEGORY_ICONS: Record<string, string> = {
 };
 
 const ADDON_TOGGLE_GROUPS = [
-  { id: "🍚 Pilihan Nasi", label: "🍚 Pilihan Nasi / Karbo", desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi" },
-  { id: "🌶️ Pilihan Sambal", label: "🌶️ Pilihan Jenis Sambal", desc: "Sambal Bawang, Terasi, Hijau, Matah" },
-  { id: "🔥 Level Pedas", label: "🔥 Level Kepedasan", desc: "Level 1 Sedang, Level 2 Pedas, Level 3 Ekstra Pedas" },
-  { id: "🍹 Pilihan Minuman Paket", label: "🍹 Pilihan Minuman Paket", desc: "Es Teh, Es Jeruk, Air Mineral (Termasuk)" },
-  { id: "🍬 Level Manis", label: "🍬 Level Manis / Takaran Gula", desc: "Gula Normal, Gula Sedikit, Tanpa Gula" },
-  { id: "🧊 Level Es", label: "🧊 Level Es & Suhu", desc: "Es Normal, Less Ice, Hangat" },
-  { id: "🍳 Ekstra Topping / Lauk", label: "🍳 Ekstra Topping & Lauk", desc: "Tahu, Tempe, Terong, Telur" },
+  { id: "Pilihan Nasi", label: "Pilihan Nasi", desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi" },
+  { id: "Pilihan Sambal", label: "Pilihan Sambal", desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau" },
+  { id: "Level Pedas", label: "Level Pedas", desc: "Level 1 - Sedang, Level 2 - Pedas, Level 3 - Ekstra Pedas" },
+  { id: "Pilihan Minuman Paket", label: "Pilihan Minuman Paket", desc: "Es Teh Segar, Es Jeruk Segar, Air Mineral (Termasuk)" },
+  { id: "Level Manis", label: "Level Manis", desc: "Gula Normal, Gula Sedikit, Tanpa Gula" },
+  { id: "Level Es", label: "Level Es", desc: "Es Normal, Es Sedikit, Tanpa Es, Hangat" },
+  { id: "Ekstra Topping", label: "Ekstra Topping", desc: "Tahu, Tempe, Terong, Telur" },
 ];
 
 export default function MenuFormModal({
@@ -101,20 +101,22 @@ export default function MenuFormModal({
         const catLower = itemToEdit.category.toLowerCase();
         if (catLower.includes("paket") || itemToEdit.name.toLowerCase().includes("paket")) {
           setAllowedAddOnCategories([
-            "🍹 Pilihan Minuman Paket",
-            "🍚 Pilihan Nasi",
-            "🌶️ Pilihan Sambal",
-            "🔥 Level Pedas",
-            "🍳 Ekstra Topping / Lauk",
+            "Pilihan Nasi",
+            "Pilihan Sambal",
+            "Level Pedas",
+            "Pilihan Minuman Paket",
+            "Level Manis",
+            "Level Es",
+            "Ekstra Topping",
           ]);
         } else if (catLower.includes("minuman")) {
-          setAllowedAddOnCategories(["🥤 Pilihan Es & Gula"]);
+          setAllowedAddOnCategories(["Level Manis", "Level Es", "Ekstra Topping"]);
         } else {
           setAllowedAddOnCategories([
-            "🍚 Pilihan Nasi",
-            "🌶️ Pilihan Sambal",
-            "🔥 Level Pedas",
-            "🍳 Ekstra Topping / Lauk",
+            "Pilihan Nasi",
+            "Pilihan Sambal",
+            "Level Pedas",
+            "Ekstra Topping",
           ]);
         }
       }
@@ -137,10 +139,10 @@ export default function MenuFormModal({
       setImageUrl(null);
       setIsActive(true);
       setAllowedAddOnCategories([
-        "🍚 Pilihan Nasi",
-        "🌶️ Pilihan Sambal",
-        "🔥 Level Pedas",
-        "🍳 Ekstra Topping / Lauk",
+        "Pilihan Nasi",
+        "Pilihan Sambal",
+        "Level Pedas",
+        "Ekstra Topping",
       ]);
     }
   }, [itemToEdit, isOpen]);
@@ -203,8 +205,10 @@ export default function MenuFormModal({
 
   const toggleAddOnCategory = (groupId: string) => {
     setAllowedAddOnCategories((prev) => {
-      if (prev.includes(groupId)) {
-        return prev.filter((id) => id !== groupId);
+      const cleanTarget = groupId.toLowerCase().replace(/[^\w\s]/g, "").trim();
+      const exists = prev.some((c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() === cleanTarget);
+      if (exists) {
+        return prev.filter((c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() !== cleanTarget);
       }
       return [...prev, groupId];
     });
@@ -504,7 +508,10 @@ export default function MenuFormModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
                 {ADDON_TOGGLE_GROUPS.map((grp) => {
-                  const isEnabled = allowedAddOnCategories.includes(grp.id);
+                  const cleanGrp = grp.id.toLowerCase().replace(/[^\w\s]/g, "").trim();
+                  const isEnabled = allowedAddOnCategories.some(
+                    (c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() === cleanGrp
+                  );
                   return (
                     <button
                       key={grp.id}

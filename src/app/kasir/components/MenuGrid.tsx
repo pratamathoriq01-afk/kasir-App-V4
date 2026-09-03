@@ -6,13 +6,24 @@ import CategoryManagementModal from "@/app/menu/components/CategoryManagementMod
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, ArrowDownAZ, ArrowUpAZ, ArrowDown10, ArrowUp10, Utensils, Edit2, Layers, Settings2 } from "lucide-react";
+import {
+  Search,
+  Plus,
+  ArrowDownAZ,
+  ArrowUp10,
+  Edit2,
+  Settings2,
+  Power,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 
 interface MenuGridProps {
   items: MenuItem[];
   onSelectItem?: (item: MenuItem) => void;
   onEditItem?: (item: MenuItem) => void;
   onAddNewItem?: () => void;
+  onToggleItemActive?: (item: MenuItem) => void;
 }
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -28,10 +39,17 @@ const CATEGORY_ICONS: Record<string, string> = {
   Cemilan: "🍟",
 };
 
-export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem }: MenuGridProps) {
+export default function MenuGrid({
+  items,
+  onSelectItem,
+  onEditItem,
+  onAddNewItem,
+  onToggleItemActive,
+}: MenuGridProps) {
   const [activeCategory, setActiveCategory] = useState<string>("Semua");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [sortBy, setSortBy] = useState<"default" | "name_asc" | "name_desc" | "price_low" | "price_high">("default");
+  const [sortBy, setSortBy] = useState<"default" | "name_asc" | "price_low">("default");
+  const [stockFilter, setStockFilter] = useState<"available" | "all" | "unavailable">("available");
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState<boolean>(false);
   const [storedCategories, setStoredCategories] = useState<string[]>(() => getStoredCategories());
   const addItem = useCartStore((state) => state.addItem);
@@ -47,6 +65,10 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
   }, []);
 
   const handleCardClick = (item: MenuItem) => {
+    if (item.isActive === false) {
+      if (onToggleItemActive) onToggleItemActive(item);
+      return;
+    }
     if (onSelectItem) {
       onSelectItem(item);
     } else {
@@ -68,18 +90,21 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (item.category && item.category.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch && item.isActive;
+
+    const isItemActive = item.isActive !== false;
+    const matchesStock =
+      stockFilter === "all" ||
+      (stockFilter === "available" && isItemActive) ||
+      (stockFilter === "unavailable" && !isItemActive);
+
+    return matchesCategory && matchesSearch && matchesStock;
   });
 
   // Sort items
   if (sortBy === "name_asc") {
     filteredItems.sort((a, b) => a.name.localeCompare(b.name));
-  } else if (sortBy === "name_desc") {
-    filteredItems.sort((a, b) => b.name.localeCompare(a.name));
   } else if (sortBy === "price_low") {
     filteredItems.sort((a, b) => a.price - b.price);
-  } else if (sortBy === "price_high") {
-    filteredItems.sort((a, b) => b.price - a.price);
   }
 
   // Group items by category for "Semua" view
@@ -90,17 +115,20 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
     groupedByCategory[cat].push(item);
   });
 
+  const availableCount = items.filter((m) => m.isActive !== false).length;
+  const unavailableCount = items.filter((m) => m.isActive === false).length;
+
   return (
     <div className="flex flex-col h-full gap-2.5 min-h-0">
       {/* Search & Category Filter Header Bar - Ultra Compact */}
       <div className="bg-card p-2.5 sm:p-3 rounded-2xl border border-border shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0 transition-colors">
         {/* Search & Sort Input Controls */}
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-60">
+          <div className="relative flex-1 sm:w-56">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground z-10" />
             <Input
               type="text"
-              placeholder="Cari ayam, ikan, minuman..."
+              placeholder="Cari menu makanan, minuman..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8.5 h-8 text-xs bg-background border-input font-medium rounded-xl"
@@ -130,72 +158,113 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
               <ArrowUp10 className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* Quick Stock Filter Selector */}
+          <div className="flex items-center gap-1 bg-muted/60 p-0.5 rounded-xl border border-border shrink-0">
+            <button
+              type="button"
+              onClick={() => setStockFilter("available")}
+              className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                stockFilter === "available"
+                  ? "bg-emerald-500 text-slate-950 font-black shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Tampilkan hanya menu yang aktif & tersedia"
+            >
+              Tersedia ({availableCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStockFilter("all")}
+              className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                stockFilter === "all"
+                  ? "bg-background text-foreground shadow-xs font-black"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Tampilkan semua menu"
+            >
+              Semua ({items.length})
+            </button>
+            {unavailableCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setStockFilter("unavailable")}
+                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                  stockFilter === "unavailable"
+                    ? "bg-rose-500 text-white font-black shadow-xs"
+                    : "text-rose-500/80 hover:text-rose-500"
+                }`}
+                title="Tampilkan menu yang dinonaktifkan / habis"
+              >
+                Habis ({unavailableCount})
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Dynamic Horizontal Scrollable Category Container Filter Pills */}
-        <div className="w-full sm:w-auto flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-          {categories.map((cat) => {
-            const count = cat === "Semua" 
-              ? items.filter(i => i.isActive).length 
-              : items.filter(i => i.category === cat && i.isActive).length;
+        {/* Action Buttons: Add Item & Manage Containers */}
+        <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end">
+          {onAddNewItem && (
+            <Button
+              type="button"
+              size="xs"
+              onClick={onAddNewItem}
+              className="gap-1 h-8 px-2.5 rounded-xl font-extrabold text-xs bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+              <span className="hidden sm:inline">Tambah Menu</span>
+              <span className="sm:hidden">Tambah</span>
+            </Button>
+          )}
 
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setActiveCategory(cat)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                  activeCategory === cat
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80"
-                }`}
-              >
-                <span>{CATEGORY_ICONS[cat] || "🍽️"}</span>
-                <span>{cat}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black ${
-                  activeCategory === cat ? "bg-primary-foreground/20 text-primary-foreground" : "bg-background/80 text-muted-foreground"
-                }`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-
-          {/* Quick Category / Wadah Management Trigger Button */}
           <button
             type="button"
             onClick={() => setIsCategoryModalOpen(true)}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-            title="Kelola / Ganti Nama Wadah Kategori"
+            className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/80 border border-border transition-all cursor-pointer shrink-0"
+            title="Kelola Wadah &amp; Kategori"
           >
-            <Settings2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Atur Wadah</span>
+            <Settings2 className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Menu Cards Grid - Independent Smooth Scrollable Area */}
-      <div className="flex-1 overflow-y-auto pr-1 min-h-0 space-y-4">
+      {/* Dynamic Category Filter Pills */}
+      <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0">
+        {categories.map((category) => {
+          const isSelected = activeCategory === category;
+          const count =
+            category === "Semua"
+              ? items.length
+              : items.filter((i) => i.category === category).length;
+
+          return (
+            <button
+              key={category}
+              type="button"
+              onClick={() => setActiveCategory(category)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                isSelected
+                  ? "bg-primary text-primary-foreground shadow-xs ring-1 ring-primary/40 font-extrabold"
+                  : "bg-card text-muted-foreground hover:text-foreground border border-border hover:bg-muted/50"
+              }`}
+            >
+              <span>{CATEGORY_ICONS[category] || "🍽️"}</span>
+              <span>{category}</span>
+              <span className="text-[10px] opacity-75 font-mono">({count})</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Main Menu Grid / Container Section View */}
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
         {filteredItems.length === 0 ? (
-          <div className="bg-card rounded-2xl border border-border p-8 text-center text-muted-foreground my-auto flex flex-col items-center justify-center min-h-[220px] transition-colors">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center text-2xl mb-2 border border-primary/20">
-              🔍
-            </div>
-            <p className="font-bold text-foreground text-sm">Tidak ada menu ditemukan di wadah ini</p>
-            <p className="text-xs text-muted-foreground mt-0.5 max-w-xs">
-              Coba kata kunci pencarian lain atau pilih wadah kategori menu di atas.
+          <div className="h-48 flex flex-col items-center justify-center text-muted-foreground bg-card rounded-2xl border border-border text-center p-4">
+            <span className="text-3xl mb-2">🍽️</span>
+            <p className="text-xs font-bold text-foreground">Tidak ada menu yang ditemukan</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Coba ganti filter pencarian atau pilih kategori lain.
             </p>
-            {onAddNewItem && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={onAddNewItem}
-                className="mt-3 gap-1.5 text-xs font-bold rounded-xl"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Tambah Menu Baru</span>
-              </Button>
-            )}
           </div>
         ) : activeCategory === "Semua" ? (
           // Categorized Containers View (Structured sections sorted hierarchically by category rank)
@@ -224,6 +293,7 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
                     item={item}
                     onAdd={() => handleCardClick(item)}
                     onEdit={onEditItem ? () => onEditItem(item) : undefined}
+                    onToggleActive={onToggleItemActive ? () => onToggleItemActive(item) : undefined}
                   />
                 ))}
               </div>
@@ -238,6 +308,7 @@ export default function MenuGrid({ items, onSelectItem, onEditItem, onAddNewItem
                 item={item}
                 onAdd={() => handleCardClick(item)}
                 onEdit={onEditItem ? () => onEditItem(item) : undefined}
+                onToggleActive={onToggleItemActive ? () => onToggleItemActive(item) : undefined}
               />
             ))}
           </div>
@@ -264,16 +335,38 @@ function MenuCard({
   item,
   onAdd,
   onEdit,
+  onToggleActive,
 }: {
   item: MenuItem;
   onAdd: () => void;
   onEdit?: () => void;
+  onToggleActive?: () => void;
 }) {
+  const isAvailable = item.isActive !== false;
+
   return (
     <div
-      onClick={onAdd}
-      className="group bg-card rounded-2xl border border-border flex flex-col justify-between hover:shadow-md hover:border-primary/60 transition-all duration-150 cursor-pointer relative overflow-hidden active:scale-[0.98] select-none"
+      onClick={() => {
+        if (!isAvailable && onToggleActive) {
+          onToggleActive();
+        } else {
+          onAdd();
+        }
+      }}
+      className={`group bg-card rounded-2xl border flex flex-col justify-between hover:shadow-md transition-all duration-150 cursor-pointer relative overflow-hidden active:scale-[0.98] select-none ${
+        isAvailable
+          ? "border-border hover:border-primary/60"
+          : "border-rose-500/30 bg-muted/40 opacity-75"
+      }`}
     >
+      {/* Out of Stock Overlay Badge */}
+      {!isAvailable && (
+        <div className="absolute top-2 left-2 z-20 bg-rose-600 text-white font-black text-[9px] px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+          Habis
+        </div>
+      )}
+
       {/* Menu Image or Placeholder */}
       {item.imageUrl ? (
         <div className="w-full h-24 sm:h-28 overflow-hidden shrink-0 bg-muted relative">
@@ -281,7 +374,9 @@ function MenuCard({
           <img
             src={item.imageUrl}
             alt={item.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
+              !isAvailable ? "grayscale contrast-75" : ""
+            }`}
           />
           {onEdit && (
             <button
@@ -291,7 +386,7 @@ function MenuCard({
                 e.stopPropagation();
                 onEdit();
               }}
-              className="absolute top-1.5 right-1.5 p-1 bg-black/60 hover:bg-black/80 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+              className="absolute top-1.5 right-1.5 p-1 bg-black/60 hover:bg-black/80 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10"
             >
               <Edit2 className="w-3 h-3" />
             </button>
@@ -308,7 +403,7 @@ function MenuCard({
                 e.stopPropagation();
                 onEdit();
               }}
-              className="absolute top-1.5 right-1.5 p-1 bg-background/80 hover:bg-background text-foreground rounded-lg border border-border opacity-0 group-hover:opacity-100 transition-opacity"
+              className="absolute top-1.5 right-1.5 p-1 bg-background/80 hover:bg-background text-foreground rounded-lg border border-border opacity-0 group-hover:opacity-100 transition-opacity z-10"
             >
               <Edit2 className="w-3 h-3" />
             </button>
@@ -337,7 +432,7 @@ function MenuCard({
           )}
         </div>
 
-        {/* Price & Add Button */}
+        {/* Price & Add / Activate Button */}
         <div className="pt-1.5 border-t border-border flex items-center justify-between gap-1">
           <div className="min-w-0">
             <span className="text-xs sm:text-[13px] font-black text-primary font-mono tracking-tight block truncate">
@@ -345,18 +440,34 @@ function MenuCard({
             </span>
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdd();
-            }}
-            className="gap-1 font-extrabold text-[11px] h-7 px-2 rounded-xl shadow-xs shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span className="hidden sm:inline">Pilih</span>
-          </Button>
+          {isAvailable ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAdd();
+              }}
+              className="gap-1 font-extrabold text-[11px] h-7 px-2 rounded-xl shadow-xs shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+              <span className="hidden sm:inline">Pilih</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onToggleActive) onToggleActive();
+              }}
+              className="gap-1 font-extrabold text-[10.5px] h-7 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs shrink-0 cursor-pointer"
+              title="Aktifkan kembali menu ini"
+            >
+              <Power className="w-3 h-3 stroke-[3]" />
+              <span>Aktifkan</span>
+            </Button>
+          )}
         </div>
       </div>
     </div>

@@ -341,7 +341,10 @@ export default function KasirPage() {
       items: items.map((item) => {
         const addOnsExtra = (item.selectedAddOns || []).reduce((s, a) => s + (a.price || 0), 0);
         const addOnsHpp = (item.selectedAddOns || []).reduce((s, a) => s + (a.hpp || 0), 0);
-        const addOnsText = (item.selectedAddOns || []).map((a) => a.name).join(", ");
+        const addOnsText = (item.selectedAddOns || [])
+          .map((a) => (a.name || "").replace(/[^\w\s()\-/,.]/g, "").replace(/\s+/g, " ").trim())
+          .filter(Boolean)
+          .join(", ");
         return {
           id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
           menuItemId: item.menuItem.id,
@@ -589,6 +592,11 @@ export default function KasirPage() {
             onAddNewItem={() => {
               setItemToEdit(null);
               setIsMenuModalOpen(true);
+            }}
+            onToggleItemActive={async (item) => {
+              const updatedItem = { ...item, isActive: !item.isActive };
+              const updated = await saveMenuItemOptimistic(updatedItem, menuItems);
+              setMenuItems(updated);
             }}
           />
         </div>

@@ -165,8 +165,12 @@ export default function ReceiptModal({
                     <div key={idx} className="text-[11px]">
                       <div className="font-bold">{item.nameSnapshot}</div>
                       {item.addOnsSnapshot && (
-                        <div className="text-[9.5px] text-amber-700 font-bold pl-1">
-                          + {item.addOnsSnapshot}
+                        <div className="text-[9.5px] text-amber-700 font-semibold pl-1 leading-snug">
+                          {item.addOnsSnapshot.split(", ").map((opt, i) => (
+                            <span key={i} className="inline-block mr-1.5">
+                              • {opt}
+                            </span>
+                          ))}
                         </div>
                       )}
                       <div className="flex justify-between text-[10px] text-slate-600">
@@ -251,9 +255,11 @@ export default function ReceiptModal({
                         <span className="uppercase">{item.nameSnapshot}</span>
                       </div>
                       {item.addOnsSnapshot && (
-                        <span className="text-[10px] text-slate-500 font-bold pl-6">
-                          * Add-On: {item.addOnsSnapshot}
-                        </span>
+                        <div className="text-[10px] text-slate-600 font-bold pl-6 leading-tight space-y-0.5">
+                          {item.addOnsSnapshot.split(", ").map((opt, i) => (
+                            <div key={i}>+ {opt}</div>
+                          ))}
+                        </div>
                       )}
                     </div>
                   ))}

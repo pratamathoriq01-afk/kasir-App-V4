@@ -304,12 +304,23 @@ export default function IncomingOrdersDrawer({
                       </span>
                       <div className="divide-y divide-border max-h-36 overflow-y-auto pr-1">
                         {trx.items?.map((item, idx) => (
-                          <div key={idx} className="py-1.5 first:pt-0 flex justify-between items-center text-foreground">
-                            <span>
-                              <strong className="font-mono text-primary mr-1.5 text-sm">{item.qty}x</strong>{" "}
-                              {item.nameSnapshot}
-                            </span>
-                            <span className="font-mono font-bold text-foreground">
+                          <div key={idx} className="py-1.5 first:pt-0 flex justify-between items-start text-foreground">
+                            <div>
+                              <span>
+                                <strong className="font-mono text-primary mr-1.5 text-sm">{item.qty}x</strong>{" "}
+                                {item.nameSnapshot}
+                              </span>
+                              {item.addOnsSnapshot && (
+                                <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold pl-5 leading-tight mt-0.5">
+                                  {item.addOnsSnapshot.split(", ").map((opt, i) => (
+                                    <span key={i} className="inline-block mr-1.5">
+                                      • {opt}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            <span className="font-mono font-bold text-foreground shrink-0 ml-2">
                               Rp {(item.priceSnapshot * item.qty).toLocaleString("id-ID")}
                             </span>
                           </div>

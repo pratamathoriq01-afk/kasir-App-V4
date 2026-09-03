@@ -44,61 +44,51 @@ interface AddOnManagementModalProps {
 
 const CATEGORY_PRESETS = [
   "Semua",
-  "🍹 Pilihan Minuman Paket",
-  "🍚 Pilihan Nasi",
-  "🌶️ Pilihan Sambal",
-  "🔥 Level Pedas",
-  "🍳 Ekstra Topping / Lauk",
-  "🥤 Pilihan Es & Gula",
-  "Semua Makanan",
-  "Semua Minuman",
-  "Menu Ayam Nyamleng",
-  "Menu Ikan Nyamleng",
-  "Menu Minuman",
-  "Menu Alacarte",
-  "Cemilan & Snack",
-  "Paket Hemat",
+  "Pilihan Nasi",
+  "Pilihan Sambal",
+  "Level Pedas",
+  "Pilihan Minuman Paket",
+  "Level Manis",
+  "Level Es",
+  "Ekstra Topping",
 ];
 
 const SAMBAL_AND_DRINK_DEFAULTS = [
-  // Minuman Paket Hemat / Bundling
-  { name: "ES Teh Manis Segar (Paket) 🥤", price: 0, hpp: 500, category: "🍹 Pilihan Minuman Paket" },
-  { name: "ES Jeruk Peras Segar (Paket) 🍊", price: 0, hpp: 1000, category: "🍹 Pilihan Minuman Paket" },
-  { name: "Air Mineral Dingin (Paket) 💧", price: 0, hpp: 1000, category: "🍹 Pilihan Minuman Paket" },
+  // Minuman Paket
+  { name: "Es Teh Segar (Paket)", price: 0, hpp: 500, category: "Pilihan Minuman Paket" },
+  { name: "Es Jeruk Segar (Paket)", price: 0, hpp: 1000, category: "Pilihan Minuman Paket" },
+  { name: "Air Mineral (Paket)", price: 0, hpp: 1000, category: "Pilihan Minuman Paket" },
 
-  // Pilihan Nasi / Karbo
-  { name: "Nasi Putih Matang 🍚", price: 0, hpp: 1500, category: "🍚 Pilihan Nasi" },
-  { name: "Nasi Daun Jeruk Nyamleng 🍃", price: 2000, hpp: 2000, category: "🍚 Pilihan Nasi" },
-  { name: "Tanpa Nasi / Tanpa Karbo 🚫🍚", price: 0, hpp: 0, category: "🍚 Pilihan Nasi" },
+  // Pilihan Nasi
+  { name: "Nasi Putih", price: 0, hpp: 1500, category: "Pilihan Nasi" },
+  { name: "Nasi Daun Jeruk", price: 2000, hpp: 2000, category: "Pilihan Nasi" },
+  { name: "Tanpa Nasi", price: 0, hpp: 0, category: "Pilihan Nasi" },
 
   // Sambal
-  { name: "Sambal Bawang Nyamleng 🌶️", price: 0, hpp: 500, category: "🌶️ Pilihan Sambal" },
-  { name: "Sambal Terasi Matang 🔴", price: 0, hpp: 500, category: "🌶️ Pilihan Sambal" },
-  { name: "Sambal Hijau / Ijo Segar 🟢", price: 0, hpp: 500, category: "🌶️ Pilihan Sambal" },
-  { name: "Sambal Matah Bali 🥭", price: 0, hpp: 500, category: "🌶️ Pilihan Sambal" },
+  { name: "Sambal Bawang", price: 0, hpp: 500, category: "Pilihan Sambal" },
+  { name: "Sambal Terasi", price: 0, hpp: 500, category: "Pilihan Sambal" },
+  { name: "Sambal Hijau", price: 0, hpp: 500, category: "Pilihan Sambal" },
 
   // Level Pedas
-  { name: "Level 1 — Sedang 🌶️", price: 0, hpp: 0, category: "🔥 Level Pedas" },
-  { name: "Level 2 — Pedas 🔥", price: 0, hpp: 0, category: "🔥 Level Pedas" },
-  { name: "Level 3 — Ekstra Pedas 💥", price: 1000, hpp: 0, category: "🔥 Level Pedas" },
+  { name: "Level 1 - Sedang", price: 0, hpp: 0, category: "Level Pedas" },
+  { name: "Level 2 - Pedas", price: 0, hpp: 0, category: "Level Pedas" },
+  { name: "Level 3 - Ekstra Pedas", price: 1000, hpp: 0, category: "Level Pedas" },
 
-  // Topping & Lauk Ala Carte
-  { name: "Tahu Goreng Crispy 🧈", price: 2500, hpp: 1000, category: "🍳 Ekstra Topping / Lauk" },
-  { name: "Tempe Goreng Nyamleng 🥓", price: 2500, hpp: 1000, category: "🍳 Ekstra Topping / Lauk" },
-  { name: "Terong Goreng Crispy 🍆", price: 3000, hpp: 1000, category: "🍳 Ekstra Topping / Lauk" },
-  { name: "Telur Ceplok / Dadar 🍳", price: 4000, hpp: 2000, category: "🍳 Ekstra Topping / Lauk" },
+  // Ekstra Topping
+  { name: "Tahu", price: 2500, hpp: 1000, category: "Ekstra Topping" },
+  { name: "Tempe", price: 2500, hpp: 1000, category: "Ekstra Topping" },
+  { name: "Terong", price: 3000, hpp: 1000, category: "Ekstra Topping" },
 
-  // Minuman (Es & Suhu)
-  { name: "Es Normal 🧊", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
-  { name: "Es Sedikit / Less Ice 🧊", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
-  { name: "Tanpa Es / No Ice 🚫🧊", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
-  { name: "Hangat / Warm ☕", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
+  // Level Es
+  { name: "Es Normal", price: 0, hpp: 0, category: "Level Es" },
+  { name: "Es Sedikit", price: 0, hpp: 0, category: "Level Es" },
+  { name: "Tanpa Es", price: 0, hpp: 0, category: "Level Es" },
+  { name: "Hangat", price: 0, hpp: 0, category: "Level Es" },
 
-  // Minuman (Gula & Manis)
-  { name: "Gula Normal 🍬", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
-  { name: "Gula Sedikit / Less Sugar 🤏", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
-  { name: "Tanpa Gula / No Sugar 🚫🍬", price: 0, hpp: 0, category: "🥤 Pilihan Es & Gula" },
-  { name: "Ekstra Shot Gula 🍯", price: 1000, hpp: 200, category: "🥤 Pilihan Es & Gula" },
+  // Level Manis
+  { name: "Gula Normal", price: 0, hpp: 0, category: "Level Manis" },
+  { name: "Gula Sedikit", price: 0, hpp: 0, category: "Level Manis" },
+  { name: "Tanpa Gula", price: 0, hpp: 0, category: "Level Manis" },
 ];
 
 export default function AddOnManagementModal({
@@ -113,7 +103,7 @@ export default function AddOnManagementModal({
   const [name, setName] = useState("");
   const [price, setPrice] = useState<number | "">(0);
   const [hpp, setHpp] = useState<number | "">(0);
-  const [category, setCategory] = useState("🍹 Pilihan Minuman Paket");
+  const [category, setCategory] = useState("Pilihan Nasi");
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategoryInput, setCustomCategoryInput] = useState("");
   const [isActive, setIsActive] = useState(true);
@@ -585,7 +575,7 @@ export default function AddOnManagementModal({
                       title={addon.isActive ? "Klik untuk tandai HABIS" : "Klik untuk tandai TERSEDIA"}
                     >
                       <Power className="w-3 h-3" />
-                      <span>{addon.isActive ? "AKTIFF" : "HABIS"}</span>
+                      <span>{addon.isActive ? "AKTIF" : "HABIS"}</span>
                     </button>
                   </div>
 

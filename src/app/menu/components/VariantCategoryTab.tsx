@@ -27,25 +27,25 @@ import {
 } from "lucide-react";
 
 const PRESET_VARIANT_CATEGORIES = [
-  { id: "🍚 Pilihan Nasi", name: "Nasi", icon: "🍚", desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi" },
-  { id: "🌶️ Pilihan Sambal", name: "Sambal", icon: "🌶️", desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau, Sambal Matah" },
-  { id: "🔥 Level Pedas", name: "Level Pedas Nyamleng", icon: "🔥", desc: "Level 1 Sedang, Level 2 Pedas, Level 3 Ekstra Pedas" },
-  { id: "🍹 Pilihan Minuman Paket", name: "Minuman Paket", icon: "🍹", desc: "Es Teh, Es Jeruk, Air Mineral" },
-  { id: "🍬 Level Manis", name: "Level Manis", icon: "🍬", desc: "Gula Normal, Gula Sedikit, Tanpa Gula" },
-  { id: "🧊 Level Es", name: "Level Es & Suhu", icon: "🧊", desc: "Es Normal, Less Ice, Hangat" },
-  { id: "🍳 Ekstra Topping / Lauk", name: "Ekstra Topping & Lauk", icon: "🍳", desc: "Tahu, Tempe, Terong, Telur" },
+  { id: "Pilihan Nasi", name: "Pilihan Nasi", icon: "🍚", desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi" },
+  { id: "Pilihan Sambal", name: "Pilihan Sambal", icon: "🌶️", desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau" },
+  { id: "Level Pedas", name: "Level Pedas", icon: "🔥", desc: "Level 1 - Sedang, Level 2 - Pedas, Level 3 - Ekstra Pedas" },
+  { id: "Pilihan Minuman Paket", name: "Pilihan Minuman Paket", icon: "🍹", desc: "Es Teh Segar, Es Jeruk Segar, Air Mineral" },
+  { id: "Level Manis", name: "Level Manis", icon: "🍬", desc: "Gula Normal, Gula Sedikit, Tanpa Gula" },
+  { id: "Level Es", name: "Level Es", icon: "🧊", desc: "Es Normal, Less Ice, Hangat" },
+  { id: "Ekstra Topping", name: "Ekstra Topping", icon: "🍳", desc: "Tahu, Tempe, Terong" },
 ];
 
 export default function VariantCategoryTab() {
   const [addOns, setAddOns] = useState<AddOn[]>([]);
   const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({
-    "🍚 Pilihan Nasi": true,
-    "🌶️ Pilihan Sambal": true,
-    "🔥 Level Pedas": true,
-    "🍹 Pilihan Minuman Paket": true,
-    "🍬 Level Manis": true,
-    "🧊 Level Es": true,
-    "🍳 Ekstra Topping / Lauk": true,
+    "Pilihan Nasi": true,
+    "Pilihan Sambal": true,
+    "Level Pedas": true,
+    "Pilihan Minuman Paket": true,
+    "Level Manis": true,
+    "Level Es": true,
+    "Ekstra Topping": true,
   });
 
   // Modal / Form state for adding/editing a variant item
@@ -54,7 +54,7 @@ export default function VariantCategoryTab() {
   const [itemName, setItemName] = useState("");
   const [itemPrice, setItemPrice] = useState<number>(0);
   const [itemHpp, setItemHpp] = useState<number>(0);
-  const [itemCategory, setItemCategory] = useState<string>("🍚 Pilihan Nasi");
+  const [itemCategory, setItemCategory] = useState<string>("Pilihan Nasi");
   const [itemIsActive, setItemIsActive] = useState<boolean>(true);
 
   const loadData = () => {
@@ -131,7 +131,7 @@ export default function VariantCategoryTab() {
   const allCatIds = Array.from(
     new Set([
       ...PRESET_VARIANT_CATEGORIES.map((p) => p.id),
-      ...addOns.map((a) => a.category || "Varian Lainnya"),
+      ...addOns.map((a) => (a.category || "Varian Lainnya").replace(/[^\w\s]/g, "").trim()),
     ])
   );
 
@@ -286,7 +286,10 @@ export default function VariantCategoryTab() {
       {/* Structured Category Cards Accordion List (GrabMerchant style) */}
       <div className="space-y-3">
         {allCatIds.map((catId) => {
-          const itemsInCat = addOns.filter((a) => (a.category || "Varian Lainnya") === catId);
+          const cleanCatId = catId.replace(/[^\w\s]/g, "").trim().toLowerCase();
+          const itemsInCat = addOns.filter(
+            (a) => (a.category || "Varian Lainnya").replace(/[^\w\s]/g, "").trim().toLowerCase() === cleanCatId
+          );
           const activeCount = itemsInCat.filter((a) => a.isActive).length;
           const isExpanded = expandedCats[catId] ?? true;
 

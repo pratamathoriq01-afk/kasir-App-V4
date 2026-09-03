@@ -349,6 +349,45 @@ export default function MenuPage() {
             <span className="hidden sm:inline">Atur Wadah</span>
           </button>
         </div>
+
+        {/* Stock Filter Switcher */}
+        <div className="flex items-center gap-1.5 bg-muted/60 p-1 rounded-xl border border-border shrink-0">
+          <button
+            type="button"
+            onClick={() => setStockFilter("all")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              stockFilter === "all"
+                ? "bg-background text-foreground shadow-xs font-black"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Semua ({menuItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStockFilter("available")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              stockFilter === "available"
+                ? "bg-emerald-500 text-slate-950 font-black shadow-xs"
+                : "text-muted-foreground hover:text-emerald-500"
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            Tersedia ({menuItems.filter((m) => m.isActive !== false).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStockFilter("unavailable")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              stockFilter === "unavailable"
+                ? "bg-rose-500 text-white font-black shadow-xs"
+                : "text-muted-foreground hover:text-rose-500"
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-rose-500" />
+            Habis ({menuItems.filter((m) => m.isActive === false).length})
+          </button>
+        </div>
       </div>
 
       {/* Mobile Card List View (< md screens) */}
