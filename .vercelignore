@@ -7,3 +7,5 @@ scratch
 .env.development.local
 .env.test.local
 .env.production.local
+Sharkpos
+Sharkpos/**
