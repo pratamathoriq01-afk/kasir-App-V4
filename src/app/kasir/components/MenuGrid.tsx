@@ -6,6 +6,8 @@ import CategoryManagementModal from "@/app/menu/components/CategoryManagementMod
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   Search,
   Plus,
@@ -228,33 +230,38 @@ export default function MenuGrid({
         </div>
       </div>
 
-      {/* Dynamic Category Filter Pills */}
-      <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0">
-        {categories.map((category) => {
-          const isSelected = activeCategory === category;
-          const count =
-            category === "Semua"
-              ? items.length
-              : items.filter((i) => i.category === category).length;
+      {/* Dynamic Category Filter Pills with Smooth ScrollArea */}
+      <ScrollArea className="w-full shrink-0 pb-1">
+        <div className="flex items-center gap-1.5 py-0.5">
+          {categories.map((category) => {
+            const isSelected = activeCategory === category;
+            const count =
+              category === "Semua"
+                ? items.length
+                : items.filter((i) => i.category === category).length;
 
-          return (
-            <button
-              key={category}
-              type="button"
-              onClick={() => setActiveCategory(category)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                isSelected
-                  ? "bg-primary text-primary-foreground shadow-xs ring-1 ring-primary/40 font-extrabold"
-                  : "bg-card text-muted-foreground hover:text-foreground border border-border hover:bg-muted/50"
-              }`}
-            >
-              <span>{CATEGORY_ICONS[category] || "🍽️"}</span>
-              <span>{category}</span>
-              <span className="text-[10px] opacity-75 font-mono">({count})</span>
-            </button>
-          );
-        })}
-      </div>
+            return (
+              <Button
+                key={category}
+                type="button"
+                variant={isSelected ? "default" : "outline"}
+                size="sm"
+                onClick={() => setActiveCategory(category)}
+                className={`h-8 px-3 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer gap-1.5 ${
+                  isSelected
+                    ? "shadow-xs font-extrabold"
+                    : "bg-card hover:bg-muted text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span>{CATEGORY_ICONS[category] || "🍽️"}</span>
+                <span>{category}</span>
+                <span className="text-[10px] opacity-75 font-mono">({count})</span>
+              </Button>
+            );
+          })}
+        </div>
+        <ScrollBar orientation="horizontal" className="h-1.5" />
+      </ScrollArea>
 
       {/* Main Menu Grid / Container Section View */}
       <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
@@ -345,7 +352,7 @@ function MenuCard({
   const isAvailable = item.isActive !== false;
 
   return (
-    <div
+    <Card
       onClick={() => {
         if (!isAvailable && onToggleActive) {
           onToggleActive();
@@ -353,9 +360,9 @@ function MenuCard({
           onAdd();
         }
       }}
-      className={`group bg-card rounded-2xl border flex flex-col justify-between hover:shadow-md transition-all duration-150 cursor-pointer relative overflow-hidden active:scale-[0.98] select-none ${
+      className={`group rounded-2xl border flex flex-col justify-between hover:shadow-lg transition-all duration-200 cursor-pointer relative overflow-hidden active:scale-[0.98] select-none p-0 bg-card ${
         isAvailable
-          ? "border-border hover:border-primary/60"
+          ? "border-border hover:border-primary/60 hover:ring-1 hover:ring-primary/30"
           : "border-rose-500/30 bg-muted/40 opacity-75"
       }`}
     >
@@ -386,7 +393,7 @@ function MenuCard({
                 e.stopPropagation();
                 onEdit();
               }}
-              className="absolute top-1.5 right-1.5 p-1 bg-black/60 hover:bg-black/80 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10"
+              className="absolute top-1.5 right-1.5 p-1 bg-black/60 hover:bg-black/80 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
             >
               <Edit2 className="w-3 h-3" />
             </button>
@@ -403,7 +410,7 @@ function MenuCard({
                 e.stopPropagation();
                 onEdit();
               }}
-              className="absolute top-1.5 right-1.5 p-1 bg-background/80 hover:bg-background text-foreground rounded-lg border border-border opacity-0 group-hover:opacity-100 transition-opacity z-10"
+              className="absolute top-1.5 right-1.5 p-1 bg-background/80 hover:bg-background text-foreground rounded-lg border border-border opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
             >
               <Edit2 className="w-3 h-3" />
             </button>
@@ -412,12 +419,15 @@ function MenuCard({
       )}
 
       {/* Card Body */}
-      <div className="p-2.5 flex flex-col flex-1 justify-between gap-1.5">
+      <CardContent className="p-2.5 sm:p-3 flex flex-col flex-1 justify-between gap-1.5">
         <div>
           {/* Category Badge */}
-          <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-widest text-primary bg-primary/10 px-1.5 py-0.5 rounded-md w-fit block mb-1">
+          <Badge
+            variant="outline"
+            className="text-[8.5px] sm:text-[9px] font-extrabold uppercase tracking-widest text-primary bg-primary/10 border-primary/20 px-1.5 py-0.5 rounded-md w-fit block mb-1"
+          >
             {item.category}
-          </span>
+          </Badge>
 
           {/* Menu Name */}
           <h3 className="font-bold text-foreground text-xs sm:text-[13px] line-clamp-2 leading-tight group-hover:text-primary transition-colors">
@@ -433,7 +443,7 @@ function MenuCard({
         </div>
 
         {/* Price & Add / Activate Button */}
-        <div className="pt-1.5 border-t border-border flex items-center justify-between gap-1">
+        <CardFooter className="p-0 pt-2 border-t border-border flex items-center justify-between gap-1">
           <div className="min-w-0">
             <span className="text-xs sm:text-[13px] font-black text-primary font-mono tracking-tight block truncate">
               Rp {item.price.toLocaleString("id-ID")}
@@ -448,10 +458,10 @@ function MenuCard({
                 e.stopPropagation();
                 onAdd();
               }}
-              className="gap-1 font-extrabold text-[11px] h-7 px-2 rounded-xl shadow-xs shrink-0 cursor-pointer"
+              className="gap-1 font-black text-xs h-7.5 px-2.5 rounded-xl shadow-xs shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
-              <span className="hidden sm:inline">Pilih</span>
+              <span>Pilih</span>
             </Button>
           ) : (
             <Button
@@ -461,15 +471,15 @@ function MenuCard({
                 e.stopPropagation();
                 if (onToggleActive) onToggleActive();
               }}
-              className="gap-1 font-extrabold text-[10.5px] h-7 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs shrink-0 cursor-pointer"
+              className="gap-1 font-extrabold text-[10.5px] h-7.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs shrink-0 cursor-pointer"
               title="Aktifkan kembali menu ini"
             >
               <Power className="w-3 h-3 stroke-[3]" />
               <span>Aktifkan</span>
             </Button>
           )}
-        </div>
-      </div>
-    </div>
+        </CardFooter>
+      </CardContent>
+    </Card>
   );
 }

@@ -16,5 +16,10 @@ export async function printViaWebUSB(
   transaction: Transaction,
   mode: PrintMode = "customer"
 ): Promise<boolean> {
+  const status = printerManager.getPrinterStatus();
+  if (!status.isUsb) {
+    const connected = await printerManager.connectUSB();
+    if (!connected) return false;
+  }
   return await printerManager.print(transaction, mode);
 }

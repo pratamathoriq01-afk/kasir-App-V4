@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useMemo } from "react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -14,7 +14,8 @@ import {
 } from "chart.js";
 import { Line } from "react-chartjs-2";
 import { Transaction } from "@/types";
-import { TrendingUp, DollarSign } from "lucide-react";
+import { TrendingUp } from "lucide-react";
+import { useTheme } from "next-themes";
 
 ChartJS.register(
   CategoryScale,
@@ -33,6 +34,8 @@ interface SalesTrendChartProps {
 
 export default function SalesTrendChart({ transactions }: SalesTrendChartProps) {
   const chartRef = useRef<any>(null);
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
 
   const grouped: Record<string, { omzet: number; laba: number; count: number }> = {};
 
@@ -64,126 +67,129 @@ export default function SalesTrendChart({ transactions }: SalesTrendChartProps) 
         fill: true,
         label: "Total Omzet (Kotor)",
         data: omzetData.length > 0 ? omzetData : [0],
-        borderColor: "#D97706", // Amber 600
+        borderColor: isDark ? "#F59E0B" : "#D97706", // Amber
         backgroundColor: (context: any) => {
           const chart = context.chart;
           const { ctx, chartArea } = chart;
           if (!chartArea) return "rgba(217, 119, 6, 0.1)";
           const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-          gradient.addColorStop(0, "rgba(217, 119, 6, 0.28)");
+          gradient.addColorStop(0, isDark ? "rgba(245, 158, 11, 0.3)" : "rgba(217, 119, 6, 0.28)");
           gradient.addColorStop(1, "rgba(217, 119, 6, 0.0)");
           return gradient;
         },
         borderWidth: 3,
         tension: 0.38,
         pointRadius: 4,
-        pointBackgroundColor: "#D97706",
-        pointBorderColor: "#FFFFFF",
+        pointBackgroundColor: isDark ? "#F59E0B" : "#D97706",
+        pointBorderColor: isDark ? "#1E293B" : "#FFFFFF",
         pointBorderWidth: 2,
         pointHoverRadius: 7,
-        pointHoverBackgroundColor: "#D97706",
-        pointHoverBorderColor: "#FFFFFF",
+        pointHoverBackgroundColor: isDark ? "#F59E0B" : "#D97706",
+        pointHoverBorderColor: isDark ? "#1E293B" : "#FFFFFF",
         pointHoverBorderWidth: 3,
       },
       {
         fill: true,
         label: "Laba Bersih (Net Profit)",
         data: labaData.length > 0 ? labaData : [0],
-        borderColor: "#059669", // Emerald 600
+        borderColor: isDark ? "#10B981" : "#059669", // Emerald
         backgroundColor: (context: any) => {
           const chart = context.chart;
           const { ctx, chartArea } = chart;
           if (!chartArea) return "rgba(5, 150, 105, 0.1)";
           const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-          gradient.addColorStop(0, "rgba(5, 150, 105, 0.28)");
+          gradient.addColorStop(0, isDark ? "rgba(16, 185, 129, 0.3)" : "rgba(5, 150, 105, 0.28)");
           gradient.addColorStop(1, "rgba(5, 150, 105, 0.0)");
           return gradient;
         },
         borderWidth: 3,
         tension: 0.38,
         pointRadius: 4,
-        pointBackgroundColor: "#059669",
-        pointBorderColor: "#FFFFFF",
+        pointBackgroundColor: isDark ? "#10B981" : "#059669",
+        pointBorderColor: isDark ? "#1E293B" : "#FFFFFF",
         pointBorderWidth: 2,
         pointHoverRadius: 7,
-        pointHoverBackgroundColor: "#059669",
-        pointHoverBorderColor: "#FFFFFF",
+        pointHoverBackgroundColor: isDark ? "#10B981" : "#059669",
+        pointHoverBorderColor: isDark ? "#1E293B" : "#FFFFFF",
         pointHoverBorderWidth: 3,
       },
     ],
   };
 
-  const options: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: {
-      mode: "index",
-      intersect: false,
-    },
-    plugins: {
-      legend: {
-        position: "top" as const,
-        align: "end" as const,
-        labels: {
-          usePointStyle: true,
-          pointStyle: "circle",
-          padding: 16,
-          font: { family: "sans-serif", size: 11, weight: "bold" },
-          color: "#334155",
-        },
+  const options: any = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        mode: "index",
+        intersect: false,
       },
-      tooltip: {
-        backgroundColor: "rgba(15, 23, 42, 0.95)",
-        titleFont: { size: 12, weight: "bold" },
-        bodyFont: { size: 11 },
-        padding: 12,
-        cornerRadius: 12,
-        boxPadding: 6,
-        callbacks: {
-          label: function (context: any) {
-            const label = context.dataset.label || "";
-            const value = context.parsed.y || 0;
-            return `  ${label}: Rp ${value.toLocaleString("id-ID")}`;
-          },
-          afterBody: function (items: any[]) {
-            if (!items.length) return "";
-            const idx = items[0].dataIndex;
-            const omzet = omzetData[idx] || 0;
-            const laba = labaData[idx] || 0;
-            const marginPct = omzet > 0 ? ((laba / omzet) * 100).toFixed(1) : "0.0";
-            return `-------------------------\n  Profit Margin (GPM): ${marginPct}%`;
+      plugins: {
+        legend: {
+          position: "top" as const,
+          align: "end" as const,
+          labels: {
+            usePointStyle: true,
+            pointStyle: "circle",
+            padding: 16,
+            font: { family: "sans-serif", size: 11, weight: "bold" },
+            color: isDark ? "#F1F5F9" : "#334155",
           },
         },
-      },
-    },
-    scales: {
-      x: {
-        grid: {
-          display: false,
-        },
-        ticks: {
-          font: { size: 11, weight: "600" },
-          color: "#64748B",
-        },
-      },
-      y: {
-        grid: {
-          color: "rgba(226, 232, 240, 0.8)",
-          drawBorder: false,
-        },
-        ticks: {
-          font: { size: 10, weight: "600" },
-          color: "#64748B",
-          callback: function (val: string | number) {
-            const num = Number(val);
-            if (num >= 1000000) return `Rp ${(num / 1000000).toFixed(1)}M`;
-            if (num >= 1000) return `Rp ${(num / 1000).toFixed(0)}rb`;
-            return "Rp " + num.toLocaleString("id-ID");
+        tooltip: {
+          backgroundColor: isDark ? "rgba(15, 23, 42, 0.95)" : "rgba(30, 41, 59, 0.95)",
+          titleFont: { size: 12, weight: "bold" },
+          bodyFont: { size: 11 },
+          padding: 12,
+          cornerRadius: 12,
+          boxPadding: 6,
+          callbacks: {
+            label: function (context: any) {
+              const label = context.dataset.label || "";
+              const value = context.parsed.y || 0;
+              return `  ${label}: Rp ${value.toLocaleString("id-ID")}`;
+            },
+            afterBody: function (items: any[]) {
+              if (!items.length) return "";
+              const idx = items[0].dataIndex;
+              const omzet = omzetData[idx] || 0;
+              const laba = labaData[idx] || 0;
+              const marginPct = omzet > 0 ? ((laba / omzet) * 100).toFixed(1) : "0.0";
+              return `-------------------------\n  Profit Margin (GPM): ${marginPct}%`;
+            },
           },
         },
       },
-    },
-  };
+      scales: {
+        x: {
+          grid: {
+            display: false,
+          },
+          ticks: {
+            font: { size: 11, weight: "600" },
+            color: isDark ? "#94A3B8" : "#64748B",
+          },
+        },
+        y: {
+          grid: {
+            color: isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(226, 232, 240, 0.8)",
+            drawBorder: false,
+          },
+          ticks: {
+            font: { size: 10, weight: "600" },
+            color: isDark ? "#94A3B8" : "#64748B",
+            callback: function (val: string | number) {
+              const num = Number(val);
+              if (num >= 1000000) return `Rp ${(num / 1000000).toFixed(1)}M`;
+              if (num >= 1000) return `Rp ${(num / 1000).toFixed(0)}rb`;
+              return "Rp " + num.toLocaleString("id-ID");
+            },
+          },
+        },
+      },
+    }),
+    [isDark, omzetData, labaData]
+  );
 
   return (
     <div className="bg-card p-5 rounded-3xl border border-border shadow-xs flex flex-col h-88 transition-colors">
@@ -211,4 +217,3 @@ export default function SalesTrendChart({ transactions }: SalesTrendChartProps) 
     </div>
   );
 }
-

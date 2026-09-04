@@ -135,7 +135,7 @@ export default function AddOnManagementModal({
     setName("");
     setPrice(0);
     setHpp(0);
-    setCategory("🍹 Pilihan Minuman Paket");
+    setCategory("Pilihan Minuman Paket");
     setIsCustomCategory(false);
     setCustomCategoryInput("");
     setIsActive(true);
@@ -168,16 +168,8 @@ export default function AddOnManagementModal({
       ? customCategoryInput.trim() || "Semua"
       : category;
 
-    const nameLower = name.toLowerCase().trim();
-    if (nameLower.includes("nasi") || nameLower.includes("karbo")) {
-      finalCat = "🍚 Pilihan Nasi";
-    } else if (nameLower.includes("sambal") || nameLower.includes("bawang") || nameLower.includes("hijau") || nameLower.includes("matah") || nameLower.includes("terasi")) {
-      finalCat = "🌶️ Pilihan Sambal";
-    } else if (nameLower.includes("pedas") || nameLower.includes("level") || nameLower.includes("sedang") || nameLower.includes("super")) {
-      finalCat = "🔥 Level Pedas";
-    } else if (nameLower.includes("tahu") || nameLower.includes("tempe") || nameLower.includes("terong") || nameLower.includes("telur")) {
-      finalCat = "🍳 Ekstra Topping / Lauk";
-    }
+    // Strictly normalize category without overriding based on name keywords
+    finalCat = normalizeCat(finalCat);
 
     const payload: AddOn = {
       id: editingId || `addon-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
@@ -233,78 +225,26 @@ export default function AddOnManagementModal({
     }
   };
 
-  // Smart Keyword Filter: Match both category field & item name keywords
+  // Canonical category normalizer (removes emojis and matches clean names)
+  const normalizeCat = (c?: string | null): string => {
+    if (!c) return "Semua";
+    const clean = c.replace(/[^\w\s]/g, "").trim().toLowerCase();
+    if (clean.includes("minuman") || clean.includes("paket")) return "Pilihan Minuman Paket";
+    if (clean.includes("nasi") || clean.includes("karbo")) return "Pilihan Nasi";
+    if (clean.includes("sambal")) return "Pilihan Sambal";
+    if (clean.includes("pedas") || clean.includes("level pedas")) return "Level Pedas";
+    if (clean.includes("manis") || clean.includes("gula") || clean.includes("sugar")) return "Level Manis";
+    if (clean.includes("es") || clean.includes("suhu") || clean.includes("ice") || clean.includes("hangat")) return "Level Es";
+    if (clean.includes("topping") || clean.includes("lauk")) return "Ekstra Topping";
+    return c.trim();
+  };
+
+  // Clean category filter based strictly on normalized category field
   const filteredAddOns = addOns.filter((a) => {
     if (selectedFilterCategory === "Semua") return true;
-
-    const cat = (a.category || "Semua").toLowerCase();
-    const nameLower = a.name.toLowerCase();
-
-    if (selectedFilterCategory === "🍹 Pilihan Minuman Paket") {
-      return (
-        cat.includes("paket") ||
-        nameLower.includes("paket") ||
-        (nameLower.includes("es") && nameLower.includes("teh")) ||
-        (nameLower.includes("es") && nameLower.includes("jeruk"))
-      );
-    }
-
-    if (selectedFilterCategory === "🍚 Pilihan Nasi") {
-      return (
-        cat.includes("nasi") ||
-        cat.includes("karbo") ||
-        nameLower.includes("nasi") ||
-        nameLower.includes("karbo") ||
-        nameLower.includes("jeruk")
-      );
-    }
-
-    if (selectedFilterCategory === "🌶️ Pilihan Sambal") {
-      return (
-        cat.includes("sambal") ||
-        nameLower.includes("sambal") ||
-        nameLower.includes("bawang") ||
-        nameLower.includes("hijau") ||
-        nameLower.includes("matah") ||
-        nameLower.includes("terasi")
-      );
-    }
-
-    if (selectedFilterCategory === "🔥 Level Pedas") {
-      return (
-        cat.includes("pedas") ||
-        nameLower.includes("pedas") ||
-        nameLower.includes("level") ||
-        nameLower.includes("sedang") ||
-        nameLower.includes("super")
-      );
-    }
-
-    if (selectedFilterCategory === "🍳 Ekstra Topping / Lauk") {
-      return (
-        cat.includes("topping") ||
-        cat.includes("lauk") ||
-        nameLower.includes("tahu") ||
-        nameLower.includes("tempe") ||
-        nameLower.includes("terong") ||
-        nameLower.includes("telur")
-      );
-    }
-
-    if (selectedFilterCategory === "🥤 Pilihan Es & Gula") {
-      return (
-        cat.includes("minuman") ||
-        cat.includes("es") ||
-        cat.includes("gula") ||
-        nameLower.includes("es") ||
-        nameLower.includes("gula") ||
-        nameLower.includes("hangat") ||
-        nameLower.includes("ice") ||
-        nameLower.includes("sugar")
-      );
-    }
-
-    return (a.category || "Semua") === selectedFilterCategory;
+    const targetNorm = normalizeCat(selectedFilterCategory);
+    const itemNorm = normalizeCat(a.category);
+    return itemNorm === targetNorm;
   });
 
   return (

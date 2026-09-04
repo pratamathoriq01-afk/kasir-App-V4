@@ -16,5 +16,10 @@ export async function printViaWebBluetooth(
   transaction: Transaction,
   mode: PrintMode = "customer"
 ): Promise<boolean> {
+  const status = printerManager.getPrinterStatus();
+  if (!status.isBt) {
+    const connected = await printerManager.connectBluetooth();
+    if (!connected) return false;
+  }
   return await printerManager.print(transaction, mode);
 }

@@ -92,9 +92,22 @@ export default function VariantCategoryTab() {
     setItemName(addon.name);
     setItemPrice(addon.price || 0);
     setItemHpp(addon.hpp || 0);
-    setItemCategory(addon.category || "🍚 Pilihan Nasi");
+    setItemCategory(normalizeCat(addon.category) || "Pilihan Nasi");
     setItemIsActive(addon.isActive);
     setIsFormOpen(true);
+  };
+
+  const normalizeCat = (c?: string | null): string => {
+    if (!c) return "Semua";
+    const clean = c.replace(/[^\w\s]/g, "").trim().toLowerCase();
+    if (clean.includes("minuman") || clean.includes("paket")) return "Pilihan Minuman Paket";
+    if (clean.includes("nasi") || clean.includes("karbo")) return "Pilihan Nasi";
+    if (clean.includes("sambal")) return "Pilihan Sambal";
+    if (clean.includes("pedas") || clean.includes("level pedas")) return "Level Pedas";
+    if (clean.includes("manis") || clean.includes("gula") || clean.includes("sugar")) return "Level Manis";
+    if (clean.includes("es") || clean.includes("suhu") || clean.includes("ice") || clean.includes("hangat")) return "Level Es";
+    if (clean.includes("topping") || clean.includes("lauk")) return "Ekstra Topping";
+    return c.trim();
   };
 
   const handleSaveItem = async (e: React.FormEvent) => {
@@ -106,7 +119,7 @@ export default function VariantCategoryTab() {
       name: itemName.trim(),
       price: Number(itemPrice) || 0,
       hpp: Number(itemHpp) || 0,
-      category: itemCategory,
+      category: normalizeCat(itemCategory),
       isActive: itemIsActive,
     };
 
@@ -131,7 +144,7 @@ export default function VariantCategoryTab() {
   const allCatIds = Array.from(
     new Set([
       ...PRESET_VARIANT_CATEGORIES.map((p) => p.id),
-      ...addOns.map((a) => (a.category || "Varian Lainnya").replace(/[^\w\s]/g, "").trim()),
+      ...addOns.map((a) => normalizeCat(a.category)),
     ])
   );
 

@@ -28,6 +28,36 @@ export function sanitizeForThermal(text: string): string {
     .trim();
 }
 
+/**
+ * Robust parser for Add-Ons snapshots (handles JSON arrays or comma-separated strings)
+ */
+export function formatAddOnsForDisplay(addOnsSnapshot?: string | null): string[] {
+  if (!addOnsSnapshot || !addOnsSnapshot.trim()) return [];
+  const trimmed = addOnsSnapshot.trim();
+
+  // If stored as JSON string (e.g. from POS checkout)
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((a: any) => {
+            if (typeof a === "string") return a;
+            const extra = a.price ? ` (+Rp ${Number(a.price).toLocaleString("id-ID")})` : "";
+            return `${a.name || a.title || ""}${extra}`.trim();
+          })
+          .filter((s: string) => Boolean(s && s.trim()))
+          .map((s: string) => sanitizeForThermal(s));
+      }
+    } catch {
+      // fallback to plain text parsing
+    }
+  }
+
+  const clean = sanitizeForThermal(trimmed);
+  return clean.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean);
+}
+
 function encBytes(text: string): Uint8Array {
   return enc.encode(text);
 }
@@ -198,26 +228,23 @@ export async function buildCustomerReceiptESCPOS(
 
     // Clean Add-On lines with proper indent and word-wrapping
     if (item.addOnsSnapshot) {
-      const cleanAddOns = sanitizeForThermal(item.addOnsSnapshot);
-      if (cleanAddOns) {
-        const addOnParts = cleanAddOns.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean);
-        for (const part of addOnParts) {
-          if (part.length <= 28) {
-            parts.push(encBytes(`  + ${part}\n`));
-          } else {
-            const words = part.split(" ");
-            let currentLine = "  + ";
-            for (const word of words) {
-              if ((currentLine + word).length > 30) {
-                parts.push(encBytes(`${currentLine.trimEnd()}\n`));
-                currentLine = `    ${word} `;
-              } else {
-                currentLine += `${word} `;
-              }
-            }
-            if (currentLine.trim()) {
+      const addOnParts = formatAddOnsForDisplay(item.addOnsSnapshot);
+      for (const part of addOnParts) {
+        if (part.length <= 28) {
+          parts.push(encBytes(`  + ${part}\n`));
+        } else {
+          const words = part.split(" ");
+          let currentLine = "  + ";
+          for (const word of words) {
+            if ((currentLine + word).length > 30) {
               parts.push(encBytes(`${currentLine.trimEnd()}\n`));
+              currentLine = `    ${word} `;
+            } else {
+              currentLine += `${word} `;
             }
+          }
+          if (currentLine.trim()) {
+            parts.push(encBytes(`${currentLine.trimEnd()}\n`));
           }
         }
       }
@@ -301,12 +328,9 @@ export async function buildKitchenReceiptESCPOS(
     parts.push(ESC_BOLD_OFF);
 
     if (item.addOnsSnapshot) {
-      const cleanAddOns = sanitizeForThermal(item.addOnsSnapshot);
-      if (cleanAddOns) {
-        const addOnParts = cleanAddOns.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean);
-        for (const part of addOnParts) {
-          parts.push(encBytes(`   * Add-On: ${part}\n`));
-        }
+      const addOnParts = formatAddOnsForDisplay(item.addOnsSnapshot);
+      for (const part of addOnParts) {
+        parts.push(encBytes(`   * Add-On: ${part}\n`));
       }
     }
   }

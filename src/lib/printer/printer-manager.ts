@@ -304,42 +304,45 @@ class ThermalPrinterManager {
 
       let targetChar: any = null;
 
-      // Ultra-Fast Path: Discover all services in a SINGLE roundtrip call instead of probing sequentially
-      const services = await server.getPrimaryServices();
-
-      if (services && services.length > 0) {
-        // 1. Try finding matching known thermal service first
-        for (const s of services) {
-          const sUuid = s.uuid.toLowerCase();
-          const isKnownThermal = THERMAL_PRINTER_GATT_SERVICES.some((k) => k.toLowerCase() === sUuid);
-          if (isKnownThermal) {
-            try {
-              const chars = await s.getCharacteristics();
-              targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
-              if (targetChar) {
-                console.log(`[PrinterManager] Target characteristic found in known thermal service: ${s.uuid}`);
-                break;
-              }
-            } catch (e) {
-              // Try next
+      // Ultra-Fast Path: Query top known thermal GATT services directly with 1.5s timeout
+      for (const sUuid of THERMAL_PRINTER_GATT_SERVICES) {
+        try {
+          const servicePromise = server.getPrimaryService(sUuid);
+          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 1500));
+          const service: any = await Promise.race([servicePromise, timeoutPromise]);
+          if (service) {
+            const chars = await service.getCharacteristics();
+            targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+            if (targetChar) {
+              console.log(`[PrinterManager] Target characteristic found in known thermal service: ${sUuid}`);
+              break;
             }
           }
+        } catch {
+          // Probe next service
         }
+      }
 
-        // 2. If not found in known list, check any other service with write characteristic
-        if (!targetChar) {
-          for (const s of services) {
-            try {
-              const chars = await s.getCharacteristics();
-              targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
-              if (targetChar) {
-                console.log(`[PrinterManager] Target characteristic found in fallback service: ${s.uuid}`);
-                break;
+      // Fallback: only if direct probe didn't find characteristic
+      if (!targetChar) {
+        try {
+          const services = await server.getPrimaryServices();
+          if (services && services.length > 0) {
+            for (const s of services) {
+              try {
+                const chars = await s.getCharacteristics();
+                targetChar = chars.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+                if (targetChar) {
+                  console.log(`[PrinterManager] Target characteristic found in fallback service: ${s.uuid}`);
+                  break;
+                }
+              } catch {
+                // Continue
               }
-            } catch (e) {
-              // Continue
             }
           }
+        } catch (e) {
+          console.warn("[PrinterManager] Fallback getPrimaryServices notice:", e);
         }
       }
 
@@ -375,10 +378,18 @@ class ThermalPrinterManager {
    * Auto-routes to active verified connection (Bluetooth, USB, or Serial COM).
    */
   public async print(transaction: Transaction, mode: PrintMode = "customer"): Promise<boolean> {
-    const escposData: Uint8Array =
+    const rawEscpos: Uint8Array =
       mode === "kitchen"
         ? await buildKitchenReceiptESCPOS(transaction)
         : await buildCustomerReceiptESCPOS(transaction);
+
+    // Initialize printer with ESC @ and ensure 3 line feeds for clean output
+    const initCmd = new Uint8Array([0x1B, 0x40]); // ESC @
+    const feedCmd = new Uint8Array([0x1B, 0x64, 0x03, 0x0A]); // ESC d 3 + LF
+    const escposData = new Uint8Array(initCmd.length + rawEscpos.length + feedCmd.length);
+    escposData.set(initCmd, 0);
+    escposData.set(rawEscpos, initCmd.length);
+    escposData.set(feedCmd, initCmd.length + rawEscpos.length);
 
     // 1. Try Verified Bluetooth Stream (If physically active)
     if (
@@ -389,18 +400,22 @@ class ThermalPrinterManager {
     ) {
       try {
         const { characteristic } = this.btSession;
-        // Tuned 100-byte chunks with 15ms buffer pacing for POS-58 stability
-        const CHUNK_SIZE = 100;
+        // Standard 20-byte BLE ATT MTU chunks with 12ms buffer pacing for POS-58 stability
+        const CHUNK_SIZE = 20;
         for (let i = 0; i < escposData.length; i += CHUNK_SIZE) {
           const chunk = escposData.slice(i, i + CHUNK_SIZE);
-          if (characteristic.writeValueWithoutResponse) {
-            await characteristic.writeValueWithoutResponse(chunk);
-          } else {
+          try {
+            if (characteristic.properties?.writeWithoutResponse && characteristic.writeValueWithoutResponse) {
+              await characteristic.writeValueWithoutResponse(chunk);
+            } else if (characteristic.writeValueWithResponse) {
+              await characteristic.writeValueWithResponse(chunk);
+            } else {
+              await characteristic.writeValue(chunk);
+            }
+          } catch {
             await characteristic.writeValue(chunk);
           }
-          if (escposData.length > 500) {
-            await new Promise((r) => setTimeout(r, 15));
-          }
+          await new Promise((r) => setTimeout(r, 12));
         }
         return true;
       } catch (err) {

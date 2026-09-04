@@ -3,6 +3,8 @@
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
 import { Transaction } from "@/types";
+import { useTheme } from "next-themes";
+import { useMemo } from "react";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -11,6 +13,9 @@ interface CategoryPieChartProps {
 }
 
 export default function CategoryPieChart({ transactions }: CategoryPieChartProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+
   let makananRev = 0;
   let minumanRev = 0;
   let cemilanRev = 0;
@@ -68,53 +73,56 @@ export default function CategoryPieChart({ transactions }: CategoryPieChartProps
       {
         data: [makananRev, minumanRev, cemilanRev],
         backgroundColor: [
-          "#D97706", // Amber 600
-          "#0284C7", // Sky 600
-          "#059669", // Emerald 600
+          isDark ? "#F59E0B" : "#D97706", // Amber
+          isDark ? "#38BDF8" : "#0284C7", // Sky
+          isDark ? "#34D399" : "#059669", // Emerald
         ],
         hoverBackgroundColor: [
-          "#B45309",
-          "#0369A1",
-          "#047857",
+          isDark ? "#D97706" : "#B45309",
+          isDark ? "#0284C7" : "#0369A1",
+          isDark ? "#059669" : "#047857",
         ],
         borderWidth: 3,
-        borderColor: "#FFFFFF",
+        borderColor: isDark ? "#0F172A" : "#FFFFFF",
         hoverOffset: 6,
       },
     ],
   };
 
-  const options: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    cutout: "70%",
-    plugins: {
-      legend: {
-        position: "bottom" as const,
-        labels: {
-          usePointStyle: true,
-          pointStyle: "circle",
-          padding: 14,
-          font: { family: "sans-serif", size: 10, weight: "bold" },
-          color: "#94a3b8",
+  const options: any = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "70%",
+      plugins: {
+        legend: {
+          position: "bottom" as const,
+          labels: {
+            usePointStyle: true,
+            pointStyle: "circle",
+            padding: 14,
+            font: { family: "sans-serif", size: 10, weight: "bold" },
+            color: isDark ? "#94A3B8" : "#64748B",
+          },
         },
-      },
-      tooltip: {
-        backgroundColor: "rgba(15, 23, 42, 0.95)",
-        titleFont: { size: 12, weight: "bold" },
-        bodyFont: { size: 11 },
-        padding: 12,
-        cornerRadius: 12,
-        callbacks: {
-          label: (context: any) => {
-            const val = context.raw || 0;
-            const pct = totalCatRev > 0 ? Math.round((val / totalCatRev) * 100) : 0;
-            return ` ${context.label}: Rp ${val.toLocaleString("id-ID")} (${pct}%)`;
+        tooltip: {
+          backgroundColor: isDark ? "rgba(15, 23, 42, 0.95)" : "rgba(30, 41, 59, 0.95)",
+          titleFont: { size: 12, weight: "bold" },
+          bodyFont: { size: 11 },
+          padding: 12,
+          cornerRadius: 12,
+          callbacks: {
+            label: (context: any) => {
+              const val = context.raw || 0;
+              const pct = totalCatRev > 0 ? Math.round((val / totalCatRev) * 100) : 0;
+              return ` ${context.label}: Rp ${val.toLocaleString("id-ID")} (${pct}%)`;
+            },
           },
         },
       },
-    },
-  };
+    }),
+    [isDark, totalCatRev]
+  );
 
   return (
     <div className="bg-card p-4 rounded-2xl border border-border shadow-xs flex flex-col justify-between transition-colors">

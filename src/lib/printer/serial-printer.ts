@@ -16,5 +16,10 @@ export async function printViaWebSerial(
   transaction: Transaction,
   mode: PrintMode = "customer"
 ): Promise<boolean> {
+  const status = printerManager.getPrinterStatus();
+  if (!status.isSerial) {
+    const connected = await printerManager.connectSerial();
+    if (!connected) return false;
+  }
   return await printerManager.print(transaction, mode);
 }

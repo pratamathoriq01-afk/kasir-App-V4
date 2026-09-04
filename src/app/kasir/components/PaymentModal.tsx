@@ -50,12 +50,12 @@ export default function PaymentModal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card text-card-foreground border-border rounded-3xl">
         {/* Header */}
-        <DialogHeader className="p-4 bg-slate-900 text-white flex flex-row items-center justify-between space-y-0">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-primary/20 text-primary-foreground">
+        <DialogHeader className="p-4 bg-muted/40 border-b border-border text-foreground flex flex-row items-center justify-between space-y-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-primary/10 text-primary">
               <DollarSign className="w-5 h-5" />
             </div>
-            <DialogTitle className="font-bold text-base text-white">Pembayaran Tunai</DialogTitle>
+            <DialogTitle className="font-bold text-base text-foreground">Pembayaran Tunai</DialogTitle>
           </div>
         </DialogHeader>
 

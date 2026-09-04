@@ -233,23 +233,23 @@ export async function saveMenuItemOptimistic(item: MenuItem, currentItems: MenuI
   return updatedList;
 }
 
-// 0ms Optimistic Menu Delete & Sync
+// 0ms Optimistic Menu Delete & Sync (Awaits DB to prevent re-fetch race condition)
 export async function deleteMenuItemOptimistic(id: string, currentItems: MenuItem[]): Promise<MenuItem[]> {
   const updatedList = currentItems.filter((m) => m.id !== id);
 
-  // 1. Instant local persistence & broadcast (0ms)
+  // 1. Instant local persistence (0ms)
   saveMenuItems(updatedList);
-  broadcastPOSSync("MENU_UPDATED", { deletedId: id });
 
-  // 2. Background DB Delete
-  (async () => {
-    try {
-      await supabase.from("MenuItem").delete().eq("id", id);
-      await fetch(`/api/menu?id=${id}`, { method: "DELETE" });
-    } catch (err) {
-      console.warn("Background menu delete notice:", err);
-    }
-  })();
+  // 2. Await DB Delete before broadcast so re-fetches never resurrect the deleted item
+  try {
+    await supabase.from("MenuItem").delete().eq("id", id);
+    await fetch(`/api/menu?id=${id}`, { method: "DELETE" });
+  } catch (err) {
+    console.warn("Menu delete notice:", err);
+  }
+
+  // 3. Broadcast sync to other tabs/components
+  broadcastPOSSync("MENU_UPDATED", { deletedId: id });
 
   return updatedList;
 }
@@ -426,18 +426,16 @@ export async function deleteAddOnOptimistic(id: string): Promise<boolean> {
   const current = getStoredAddOns();
   const updated = current.filter((a) => a.id !== id);
   saveAddOns(updated);
-  broadcastPOSSync("ADDONS_UPDATED", { deletedId: id });
 
-  // Background async delete
+  // Await DB delete before broadcast
   try {
-    const { error } = await supabase.from("AddOn").delete().eq("id", id);
-    if (error) {
-      fetch(`/api/addons?id=${id}`, { method: "DELETE" }).catch((e) => console.warn("API AddOn fallback delete note:", e));
-    }
+    await supabase.from("AddOn").delete().eq("id", id);
+    await fetch(`/api/addons?id=${id}`, { method: "DELETE" });
   } catch (err) {
-    console.warn("Background AddOn delete error:", err);
+    console.warn("AddOn delete error:", err);
   }
 
+  broadcastPOSSync("ADDONS_UPDATED", { deletedId: id });
   return true;
 }
 

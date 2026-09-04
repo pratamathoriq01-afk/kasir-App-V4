@@ -32,6 +32,10 @@ import AddOnManagementModal from "@/app/menu/components/AddOnManagementModal";
 import StoreOperationalModal from "@/app/menu/components/StoreOperationalModal";
 import PrinterModal from "@/components/PrinterModal";
 import { printerManager } from "@/lib/printer/printer-manager";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowRight, ShoppingCart, Utensils, Bell, RefreshCw, Volume2, Sparkles, ShieldCheck, Plus, UtensilsCrossed, Clock, Store, Printer } from "lucide-react";
 
 export default function KasirPage() {
@@ -427,64 +431,74 @@ export default function KasirPage() {
 
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Quick Add Menu Button */}
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               setItemToEdit(null);
               setIsMenuModalOpen(true);
             }}
-            className="p-1.5 sm:py-1.5 sm:px-3 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+            className="h-8 rounded-xl text-xs font-bold gap-1 cursor-pointer shadow-xs"
             title="Tambah Menu Baru"
           >
             <Plus className="w-3.5 h-3.5 stroke-[3]" />
             <span className="hidden sm:inline">+ Menu</span>
-          </button>
+          </Button>
 
           {/* Quick Add-On Button */}
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="outline"
             onClick={() => setIsAddOnManagementOpen(true)}
-            className="p-1.5 sm:py-1.5 sm:px-2.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+            className="h-8 rounded-xl text-xs font-bold gap-1 cursor-pointer border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 shadow-xs"
             title="Kelola Add-On & Topping"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             <span className="hidden sm:inline">Add-On</span>
-          </button>
+          </Button>
 
           {/* Jam Operasional */}
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="outline"
             onClick={() => setIsStoreModalOpen(true)}
-            className="p-1.5 sm:py-1.5 sm:px-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+            className="h-8 rounded-xl text-xs font-bold gap-1 cursor-pointer border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 shadow-xs"
             title="Atur Jam Operasional Kedai"
           >
-            <Clock className="w-3.5 h-3.5 text-emerald-400" />
+            <Clock className="w-3.5 h-3.5 text-emerald-500" />
             <span className="hidden sm:inline">Jam Toko</span>
-          </button>
+          </Button>
 
           {/* Audio Alarm */}
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="outline"
             onClick={() => {
               unlockAudioContext();
               warmUpAudioContext();
               playNotificationChime();
               requestPushNotificationPermission();
             }}
-            className="p-1.5 sm:py-1.5 sm:px-2.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1 border border-border cursor-pointer"
+            className="h-8 rounded-xl text-[11px] sm:text-xs font-bold gap-1 cursor-pointer"
             title="Aktifkan Audio Notifikasi"
           >
             <Volume2 className="w-3.5 h-3.5 text-emerald-500 animate-pulse" />
             <span className="hidden sm:inline">Audio</span>
-          </button>
+          </Button>
 
           {/* Dedicated Incoming Digital Orders Trigger Button (Desktop View) */}
-          <button
+          <Button
+            type="button"
+            size="sm"
+            variant={newOrdersCount > 0 ? "default" : "outline"}
             onClick={() => setIsOrdersDrawerOpen(true)}
-            className={`hidden sm:flex py-1.5 px-3 rounded-xl text-xs font-extrabold transition-all items-center gap-1.5 shadow-xs cursor-pointer ${
+            className={`hidden sm:flex h-8 rounded-xl text-xs font-bold gap-1.5 cursor-pointer ${
               newOrdersCount > 0
                 ? "bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-amber-500/25 animate-pulse"
-                : "bg-slate-900 hover:bg-slate-800 text-white"
+                : ""
             }`}
           >
             <div className="relative">
@@ -494,81 +508,84 @@ export default function KasirPage() {
               )}
             </div>
             <span>Pesanan Online</span>
-            <span className={`px-1.5 py-0.2 rounded-md font-mono text-[10px] font-black ${
-              newOrdersCount > 0
-                ? "bg-slate-950 text-amber-400"
-                : "bg-slate-800 text-slate-300"
-            }`}>
+            <Badge
+              variant={newOrdersCount > 0 ? "default" : "secondary"}
+              className={`px-1.5 py-0 text-[10px] font-black h-4.5 ${
+                newOrdersCount > 0 ? "bg-slate-950 text-amber-400" : ""
+              }`}
+            >
               {newOrdersCount > 0 ? `${newOrdersCount} Baru` : `${digitalOrders.length}`}
-            </span>
-          </button>
+            </Badge>
+          </Button>
         </div>
       </div>
 
-      {/* Mobile Top View Switcher with Direct Printer Access (Visible on mobile < lg) */}
-      <div className="lg:hidden bg-slate-900 p-1 rounded-xl grid grid-cols-4 gap-1 shadow-md shrink-0">
-        <button
-          type="button"
-          onClick={() => setMobileTab("menu")}
-          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-            mobileTab === "menu"
-              ? "bg-amber-500 text-slate-950 shadow-xs font-black"
-              : "text-slate-400 hover:text-white"
-          }`}
+      {/* Mobile Top View Switcher (100% Full Shadcn Tabs) */}
+      <div className="lg:hidden shrink-0">
+        <Tabs
+          value={mobileTab}
+          onValueChange={(val) => setMobileTab(val as "menu" | "cart" | "orders")}
+          className="w-full"
         >
-          <Utensils className="w-3.5 h-3.5 shrink-0" />
-          <span>Menu</span>
-        </button>
+          <TabsList className="grid grid-cols-4 w-full h-11 p-1 bg-muted rounded-xl border border-border">
+            <TabsTrigger
+              value="menu"
+              className="text-xs font-bold gap-1 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs rounded-lg transition-all"
+            >
+              <Utensils className="w-3.5 h-3.5 shrink-0" />
+              <span>Menu</span>
+            </TabsTrigger>
 
-        <button
-          type="button"
-          onClick={() => setMobileTab("cart")}
-          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 relative cursor-pointer ${
-            mobileTab === "cart"
-              ? "bg-amber-500 text-slate-950 shadow-xs font-black"
-              : "text-slate-400 hover:text-white"
-          }`}
-        >
-          <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-          <span>Keranjang</span>
-          {totalItemsCount > 0 && (
-            <span className="px-1 py-0 text-[9px] font-black rounded-full bg-slate-950 text-amber-400 font-mono">
-              {totalItemsCount}
-            </span>
-          )}
-        </button>
+            <TabsTrigger
+              value="cart"
+              className="text-xs font-bold gap-1 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs rounded-lg transition-all relative"
+            >
+              <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+              <span>Keranjang</span>
+              {totalItemsCount > 0 && (
+                <span className="px-1.5 py-0 text-[9px] font-black rounded-full bg-primary-foreground text-primary font-mono ml-0.5">
+                  {totalItemsCount}
+                </span>
+              )}
+            </TabsTrigger>
 
-        <button
-          type="button"
-          onClick={() => setIsOrdersDrawerOpen(true)}
-          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 relative cursor-pointer ${
-            newOrdersCount > 0
-              ? "bg-amber-500 text-slate-950 font-black animate-pulse"
-              : "bg-slate-800 text-amber-400 hover:bg-slate-700"
-          }`}
-        >
-          <Bell className="w-3.5 h-3.5 shrink-0" />
-          <span>Pesanan</span>
-          {newOrdersCount > 0 && (
-            <span className="px-1 py-0 text-[9px] font-black rounded-full bg-slate-950 text-amber-400 font-mono">
-              {newOrdersCount}
-            </span>
-          )}
-        </button>
+            <button
+              type="button"
+              onClick={() => setIsOrdersDrawerOpen(true)}
+              className={`text-xs font-bold flex items-center justify-center gap-1 rounded-lg transition-all cursor-pointer h-full ${
+                newOrdersCount > 0
+                  ? "bg-amber-500 text-slate-950 font-black animate-pulse px-1"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span>Pesanan</span>
+              {newOrdersCount > 0 && (
+                <span className="px-1 py-0 text-[9px] font-black rounded-full bg-slate-950 text-amber-400 font-mono">
+                  {newOrdersCount}
+                </span>
+              )}
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setIsPrinterModalOpen(true)}
-          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer border ${
-            printerStatus.isConnected
-              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-              : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
-          }`}
-        >
-          <Printer className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-          <span className={`w-1.5 h-1.5 rounded-full ${printerStatus.isConnected ? "bg-emerald-400 animate-pulse" : "bg-rose-500"}`} />
-          <span>Printer</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setIsPrinterModalOpen(true)}
+              className={`text-xs font-bold flex items-center justify-center gap-1 rounded-lg transition-all cursor-pointer h-full ${
+                printerStatus.isConnected
+                  ? "text-emerald-600 dark:text-emerald-400 font-extrabold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  printerStatus.isConnected ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                }`}
+              />
+              <span>Printer</span>
+            </button>
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* Main Grid Container - Viewport-Lock Layout (Never Requires Zoom In / Zoom Out) */}
@@ -613,42 +630,45 @@ export default function KasirPage() {
 
       {/* Mobile Floating Sticky Bottom Bar (Above BottomNav, No Collision) */}
       {items.length > 0 && mobileTab === "menu" && (
-        <div className="lg:hidden fixed bottom-16 left-2 right-2 z-30 bg-slate-900/95 backdrop-blur-md text-white p-2.5 rounded-2xl border border-amber-500/40 shadow-2xl flex items-center justify-between animate-in slide-in-from-bottom duration-200">
+        <Card className="lg:hidden fixed bottom-18 left-2.5 right-2.5 z-30 bg-card/95 backdrop-blur-md text-card-foreground p-3 rounded-2xl border border-primary/30 shadow-2xl flex items-center justify-between animate-in slide-in-from-bottom duration-200">
           <div
             onClick={() => setMobileTab("cart")}
-            className="flex items-center gap-2 cursor-pointer"
+            className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
+            <div className="p-2 rounded-xl bg-primary/10 text-primary">
               <ShoppingCart className="w-4 h-4" />
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 font-medium block">
-                {totalItemsCount} item terpilih
+              <span className="text-[10.5px] text-muted-foreground font-semibold block">
+                {totalItemsCount} item dipilih
               </span>
-              <span className="text-sm font-black text-amber-400 font-mono">
+              <span className="text-sm font-black text-primary font-mono">
                 Rp {getTotal().toLocaleString("id-ID")}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
+          <div className="flex items-center gap-2">
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setMobileTab("cart")}
-              className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs border border-slate-700 cursor-pointer"
+              className="text-xs font-bold rounded-xl cursor-pointer"
             >
               Lihat
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={() => setIsPaymentModalOpen(true)}
-              className="py-1.5 px-3.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1 shadow-md active:scale-95 cursor-pointer"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold text-xs rounded-xl flex items-center gap-1.5 shadow-md active:scale-95 cursor-pointer"
             >
               <span>Bayar</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       )}
 
       {/* Quick Menu Form Modal (Core POS Menu Management) */}
