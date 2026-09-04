@@ -594,10 +594,10 @@ export function saveStoreSettings(settings: StoreSettings): void {
 
 export async function fetchStoreSettingsFromDB(): Promise<StoreSettings> {
   try {
-    // 1. Direct Supabase Query (0ms latency)
+    // 1. Direct Supabase Query (0ms latency - public operational fields only)
     const { data: supaData, error: supaErr } = await supabase
       .from("StoreSettings")
-      .select("*")
+      .select("id, storeName, address, whatsapp, city, province, isOpen, openTime, closeTime, isAutoSchedule, closedReason, weeklySchedule, updatedAt")
       .eq("id", "default")
       .single();
 

@@ -21,6 +21,8 @@ model MenuItem {
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
   items                  TransactionItem[]
+
+  @@index([category, isActive])
 }
 
 model Transaction {
@@ -48,6 +50,10 @@ model Transaction {
   paymentStatus   String?           @default("PAID")
   paymentMethod   String?           @default("QRIS")
   items           TransactionItem[]
+
+  @@index([createdAt(sort: Desc)])
+  @@index([orderStatus])
+  @@index([paymentStatus])
 }
 
 model TransactionItem {
@@ -59,8 +65,11 @@ model TransactionItem {
   hppSnapshot    Int
   qty            Int
   addOnsSnapshot String?
-  menuItem       MenuItem?   @relation(fields: [menuItemId], references: [id])
-  transaction    Transaction @relation(fields: [transactionId], references: [id])
+  menuItem       MenuItem?   @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  transaction    Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@index([menuItemId])
 }
 
 model AddOn {
@@ -72,6 +81,8 @@ model AddOn {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([category, isActive])
 }
 
 model MonthlyArchive {
@@ -97,6 +108,8 @@ model Voucher {
   validUntil    String
   isActive      Boolean?  @default(true)
   createdAt     DateTime? @default(now()) @db.Timestamp(6)
+
+  @@index([code, isActive])
 }
 
 model StoreSettings {

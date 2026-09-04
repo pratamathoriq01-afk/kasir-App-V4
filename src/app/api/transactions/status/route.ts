@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { supabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,14 +38,6 @@ export async function GET(request: Request) {
       ""
     ).trim();
 
-    const prismaClient = prisma as any;
-    if (!prismaClient || !prismaClient.transaction) {
-      return jsonWithCors({
-        found: false,
-        message: "Database belum siap",
-      });
-    }
-
     if (!searchKey) {
       return jsonWithCors(
         { error: "Silakan masukkan nomor pesanan (orderNumber) atau ID." },
@@ -52,17 +45,42 @@ export async function GET(request: Request) {
       );
     }
 
-    const transaction = await prismaClient.transaction.findFirst({
-      where: {
-        OR: [
-          { id: searchKey },
-          { orderNumber: searchKey },
-          { orderNumber: `#${searchKey.replace(/^#/, "")}` },
-          { customerPhone: searchKey },
-        ],
-      },
-      include: { items: true },
-    });
+    let transaction: any = null;
+
+    // 1. Direct Supabase Query (Fastest realtime)
+    try {
+      const cleanKey = searchKey.replace(/^#/, "");
+      const { data: supaTrx, error } = await supabase
+        .from("Transaction")
+        .select("*, items:TransactionItem(*)")
+        .or(`id.eq.${searchKey},orderNumber.eq.${searchKey},orderNumber.eq.#${cleanKey},customerPhone.eq.${searchKey}`)
+        .limit(1)
+        .maybeSingle();
+
+      if (!error && supaTrx) {
+        transaction = supaTrx;
+      }
+    } catch (e) {
+      console.warn("Supabase transaction status query notice:", e);
+    }
+
+    // 2. Secondary: Prisma Fallback
+    if (!transaction) {
+      const prismaClient = prisma as any;
+      if (prismaClient && prismaClient.transaction) {
+        transaction = await prismaClient.transaction.findFirst({
+          where: {
+            OR: [
+              { id: searchKey },
+              { orderNumber: searchKey },
+              { orderNumber: `#${searchKey.replace(/^#/, "")}` },
+              { customerPhone: searchKey },
+            ],
+          },
+          include: { items: true },
+        });
+      }
+    }
 
     if (!transaction) {
       return jsonWithCors({

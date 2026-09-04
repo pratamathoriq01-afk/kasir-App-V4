@@ -185,17 +185,29 @@ export async function POST(request: Request) {
       createdAt: body.createdAt || new Date().toISOString(),
     };
 
-    // Raw items mapper
+    // Raw items mapper with full addOnsSnapshot support (Level Es, Manis, Pedas, Topping)
     const rawItems: any[] = body.items || [];
-    const itemsPayload = rawItems.map((item: any) => ({
-      id: item.id || `item-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
-      transactionId,
-      menuItemId: item.menuItemId || item.id || null,
-      nameSnapshot: item.nameSnapshot || item.name || item.title || "Menu",
-      priceSnapshot: Number(item.priceSnapshot || item.price || 0),
-      hppSnapshot: Number(item.hppSnapshot || item.hpp || 0),
-      qty: Number(item.qty || item.quantity || 1),
-    }));
+    const itemsPayload = rawItems.map((item: any) => {
+      let addOnsSnapshot: string | null = null;
+      if (typeof item.addOnsSnapshot === "string" && item.addOnsSnapshot.trim()) {
+        addOnsSnapshot = item.addOnsSnapshot;
+      } else if (item.selectedAddOns && Array.isArray(item.selectedAddOns) && item.selectedAddOns.length > 0) {
+        addOnsSnapshot = JSON.stringify(item.selectedAddOns);
+      } else if (item.addOns && Array.isArray(item.addOns) && item.addOns.length > 0) {
+        addOnsSnapshot = JSON.stringify(item.addOns);
+      }
+
+      return {
+        id: item.id || `item-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+        transactionId,
+        menuItemId: item.menuItemId || item.id || null,
+        nameSnapshot: item.nameSnapshot || item.name || item.title || "Menu",
+        priceSnapshot: Number(item.priceSnapshot || item.price || 0),
+        hppSnapshot: Number(item.hppSnapshot || item.hpp || 0),
+        qty: Number(item.qty || item.quantity || 1),
+        addOnsSnapshot,
+      };
+    });
 
     // 1. Direct Supabase REST Insert / Upsert (100% Reliable & Fast)
     try {
