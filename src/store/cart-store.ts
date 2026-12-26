@@ -1,12 +1,50 @@
 import { create } from "zustand";
 import { CartItem, MenuItem, Voucher, AddOn } from "@/types";
 
+const HELD_ORDERS_STORAGE_KEY = "kn_pos_held_orders_v1";
+
+export interface HeldOrder {
+  id: string;
+  label: string;
+  customerName: string;
+  orderType: "dine-in" | "takeaway";
+  tableNumber: string;
+  items: CartItem[];
+  discountType: "percent" | "fixed" | null;
+  discountValue: number;
+  appliedVoucher: Voucher | null;
+  total: number;
+  itemCount: number;
+  heldAt: string;
+}
+
 function getCartItemId(menuItem: MenuItem, selectedAddOns?: AddOn[]): string {
   if (!selectedAddOns || selectedAddOns.length === 0) {
     return menuItem.id;
   }
   const addOnIds = selectedAddOns.map((a) => a.id).sort().join("_");
   return `${menuItem.id}__${addOnIds}`;
+}
+
+function readHeldOrdersFromStorage(): HeldOrder[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(HELD_ORDERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as HeldOrder[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeHeldOrdersToStorage(orders: HeldOrder[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(HELD_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 interface CartState {
@@ -18,8 +56,10 @@ interface CartState {
   discountValue: number;
   appliedVoucher: Voucher | null;
   cashReceived: number;
+  heldOrders: HeldOrder[];
 
   addItem: (item: MenuItem, selectedAddOns?: AddOn[]) => void;
+  decrementMenuItem: (menuItemId: string) => void;
   removeItem: (cartItemIdOrMenuId: string) => void;
   updateQty: (cartItemIdOrMenuId: string, qty: number) => void;
   updateNotes: (cartItemIdOrMenuId: string, notes: string) => void;
@@ -30,6 +70,11 @@ interface CartState {
   setVoucher: (voucher: Voucher | null, calculatedDiscountAmount?: number) => void;
   setCashReceived: (amount: number) => void;
   clearCart: () => void;
+
+  hydrateHeldOrders: () => void;
+  holdCurrentOrder: () => HeldOrder | null;
+  resumeHeldOrder: (heldId: string) => HeldOrder | null;
+  deleteHeldOrder: (heldId: string) => void;
 
   getSubtotal: () => number;
   getHppTotal: () => number;
@@ -49,6 +94,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   discountValue: 0,
   appliedVoucher: null,
   cashReceived: 0,
+  heldOrders: [],
 
   addItem: (item: MenuItem, selectedAddOns?: AddOn[]) => {
     const lineId = getCartItemId(item, selectedAddOns);
@@ -78,10 +124,36 @@ export const useCartStore = create<CartState>((set, get) => ({
     });
   },
 
+  decrementMenuItem: (menuItemId: string) => {
+    set((state) => {
+      // Find the last matching line item for this menuItemId so add-on variants decrement naturally
+      let targetIdx = -1;
+      for (let i = state.items.length - 1; i >= 0; i--) {
+        if (state.items[i].menuItem.id === menuItemId) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx === -1) return state;
+
+      const target = state.items[targetIdx];
+      if (target.qty <= 1) {
+        return {
+          items: state.items.filter((_, idx) => idx !== targetIdx),
+        };
+      }
+      const updated = [...state.items];
+      updated[targetIdx] = { ...target, qty: target.qty - 1 };
+      return { items: updated };
+    });
+  },
+
   removeItem: (cartItemIdOrMenuId: string) => {
     set((state) => ({
       items: state.items.filter(
-        (i) => (i.id || i.menuItem.id) !== cartItemIdOrMenuId && i.menuItem.id !== cartItemIdOrMenuId
+        (i) =>
+          (i.id || i.menuItem.id) !== cartItemIdOrMenuId &&
+          i.menuItem.id !== cartItemIdOrMenuId
       ),
     }));
   },
@@ -91,13 +163,16 @@ export const useCartStore = create<CartState>((set, get) => ({
       if (qty <= 0) {
         return {
           items: state.items.filter(
-            (i) => (i.id || i.menuItem.id) !== cartItemIdOrMenuId && i.menuItem.id !== cartItemIdOrMenuId
+            (i) =>
+              (i.id || i.menuItem.id) !== cartItemIdOrMenuId &&
+              i.menuItem.id !== cartItemIdOrMenuId
           ),
         };
       }
       return {
         items: state.items.map((i) =>
-          (i.id || i.menuItem.id) === cartItemIdOrMenuId || i.menuItem.id === cartItemIdOrMenuId
+          (i.id || i.menuItem.id) === cartItemIdOrMenuId ||
+          i.menuItem.id === cartItemIdOrMenuId
             ? { ...i, qty }
             : i
         ),
@@ -108,7 +183,8 @@ export const useCartStore = create<CartState>((set, get) => ({
   updateNotes: (cartItemIdOrMenuId: string, notes: string) => {
     set((state) => ({
       items: state.items.map((i) =>
-        (i.id || i.menuItem.id) === cartItemIdOrMenuId || i.menuItem.id === cartItemIdOrMenuId
+        (i.id || i.menuItem.id) === cartItemIdOrMenuId ||
+        i.menuItem.id === cartItemIdOrMenuId
           ? { ...i, notes }
           : i
       ),
@@ -149,13 +225,124 @@ export const useCartStore = create<CartState>((set, get) => ({
     set({
       items: [],
       customerName: "",
-      orderType: "dine-in",
-      tableNumber: "01",
+      orderType: "takeaway",
+      tableNumber: "-",
       discountType: null,
       discountValue: 0,
       appliedVoucher: null,
       cashReceived: 0,
     }),
+
+  hydrateHeldOrders: () => {
+    const stored = readHeldOrdersFromStorage();
+    set({ heldOrders: stored });
+  },
+
+  holdCurrentOrder: () => {
+    const state = get();
+    if (state.items.length === 0) return null;
+
+    const total = state.getTotal();
+    const itemCount = state.items.reduce((sum, i) => sum + i.qty, 0);
+    const label =
+      state.customerName.trim() ||
+      (state.orderType === "dine-in" && state.tableNumber && state.tableNumber !== "-"
+        ? `Meja ${state.tableNumber}`
+        : `Bill #${state.heldOrders.length + 1}`);
+
+    const held: HeldOrder = {
+      id: `hold-${Date.now()}`,
+      label,
+      customerName: state.customerName,
+      orderType: state.orderType,
+      tableNumber: state.tableNumber,
+      items: state.items.map((it) => ({
+        ...it,
+        selectedAddOns: it.selectedAddOns ? [...it.selectedAddOns] : [],
+      })),
+      discountType: state.discountType,
+      discountValue: state.discountValue,
+      appliedVoucher: state.appliedVoucher,
+      total,
+      itemCount,
+      heldAt: new Date().toISOString(),
+    };
+
+    const nextHeld = [held, ...state.heldOrders].slice(0, 15);
+    writeHeldOrdersToStorage(nextHeld);
+
+    set({
+      heldOrders: nextHeld,
+      items: [],
+      customerName: "",
+      orderType: "takeaway",
+      tableNumber: "-",
+      discountType: null,
+      discountValue: 0,
+      appliedVoucher: null,
+      cashReceived: 0,
+    });
+
+    return held;
+  },
+
+  resumeHeldOrder: (heldId: string) => {
+    const state = get();
+    const target = state.heldOrders.find((h) => h.id === heldId);
+    if (!target) return null;
+
+    // If current cart has items, auto-hold it first so nothing is lost
+    let nextHeld = state.heldOrders.filter((h) => h.id !== heldId);
+    if (state.items.length > 0) {
+      const currentTotal = state.getTotal();
+      const currentCount = state.items.reduce((sum, i) => sum + i.qty, 0);
+      const currentLabel =
+        state.customerName.trim() ||
+        (state.orderType === "dine-in" && state.tableNumber && state.tableNumber !== "-"
+          ? `Meja ${state.tableNumber}`
+          : `Bill Aktif`);
+      const autoHeld: HeldOrder = {
+        id: `hold-${Date.now()}-swap`,
+        label: currentLabel,
+        customerName: state.customerName,
+        orderType: state.orderType,
+        tableNumber: state.tableNumber,
+        items: state.items.map((it) => ({
+          ...it,
+          selectedAddOns: it.selectedAddOns ? [...it.selectedAddOns] : [],
+        })),
+        discountType: state.discountType,
+        discountValue: state.discountValue,
+        appliedVoucher: state.appliedVoucher,
+        total: currentTotal,
+        itemCount: currentCount,
+        heldAt: new Date().toISOString(),
+      };
+      nextHeld = [autoHeld, ...nextHeld].slice(0, 15);
+    }
+
+    writeHeldOrdersToStorage(nextHeld);
+
+    set({
+      heldOrders: nextHeld,
+      items: target.items,
+      customerName: target.customerName,
+      orderType: target.orderType,
+      tableNumber: target.tableNumber,
+      discountType: target.discountType,
+      discountValue: target.discountValue,
+      appliedVoucher: target.appliedVoucher,
+      cashReceived: 0,
+    });
+
+    return target;
+  },
+
+  deleteHeldOrder: (heldId: string) => {
+    const nextHeld = get().heldOrders.filter((h) => h.id !== heldId);
+    writeHeldOrdersToStorage(nextHeld);
+    set({ heldOrders: nextHeld });
+  },
 
   getSubtotal: () => {
     const { items } = get();

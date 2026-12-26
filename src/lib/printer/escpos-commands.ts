@@ -41,10 +41,17 @@ export function formatAddOnsForDisplay(addOnsSnapshot?: string | null): string[]
       const parsed = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
         return parsed
-          .map((a: any) => {
+          .map((a: unknown) => {
             if (typeof a === "string") return a;
-            const extra = a.price ? ` (+Rp ${Number(a.price).toLocaleString("id-ID")})` : "";
-            return `${a.name || a.title || ""}${extra}`.trim();
+            const obj = (a && typeof a === "object" ? a : {}) as {
+              price?: number | string;
+              name?: string;
+              title?: string;
+            };
+            const extra = obj.price
+              ? ` (+Rp ${Number(obj.price).toLocaleString("id-ID")})`
+              : "";
+            return `${obj.name || obj.title || ""}${extra}`.trim();
           })
           .filter((s: string) => Boolean(s && s.trim()))
           .map((s: string) => sanitizeForThermal(s));

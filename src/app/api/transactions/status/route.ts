@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -45,7 +45,17 @@ export async function GET(request: Request) {
       );
     }
 
-    let transaction: any = null;
+    let transaction: {
+      id: string;
+      orderNumber: string;
+      customerName?: string | null;
+      tableNumber?: string | null;
+      orderType?: string | null;
+      total?: number | null;
+      orderStatus?: string | null;
+      items?: unknown[];
+      createdAt?: string | Date;
+    } | null = null;
 
     // 1. Direct Supabase Query (Fastest realtime)
     try {
@@ -66,9 +76,8 @@ export async function GET(request: Request) {
 
     // 2. Secondary: Prisma Fallback
     if (!transaction) {
-      const prismaClient = prisma as any;
-      if (prismaClient && prismaClient.transaction) {
-        transaction = await prismaClient.transaction.findFirst({
+      if (prisma?.transaction) {
+        transaction = await prisma.transaction.findFirst({
           where: {
             OR: [
               { id: searchKey },

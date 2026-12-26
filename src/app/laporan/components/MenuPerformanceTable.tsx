@@ -1,16 +1,32 @@
 "use client";
 
 import { Transaction } from "@/types";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { BarChart2 } from "lucide-react";
 
 interface MenuPerformanceTableProps {
   transactions: Transaction[];
 }
 
-export default function MenuPerformanceTable({ transactions }: MenuPerformanceTableProps) {
+export default function MenuPerformanceTable({
+  transactions,
+}: MenuPerformanceTableProps) {
   const itemMap: Record<
     string,
-    { name: string; qty: number; grossRevenue: number; netRevenue: number; hpp: number }
+    {
+      name: string;
+      qty: number;
+      grossRevenue: number;
+      netRevenue: number;
+      hpp: number;
+    }
   > = {};
 
   transactions.forEach((t) => {
@@ -19,7 +35,8 @@ export default function MenuPerformanceTable({ transactions }: MenuPerformanceTa
       0
     );
     const discountAmount = Number(t.discountAmount || 0);
-    const netRatio = trxGross > 0 ? Math.max(0, (trxGross - discountAmount) / trxGross) : 1;
+    const netRatio =
+      trxGross > 0 ? Math.max(0, (trxGross - discountAmount) / trxGross) : 1;
 
     t.items.forEach((item) => {
       const name = item.nameSnapshot;
@@ -42,35 +59,59 @@ export default function MenuPerformanceTable({ transactions }: MenuPerformanceTa
     });
   });
 
-  const sortedList = Object.values(itemMap).sort((a, b) => b.netRevenue - a.netRevenue);
+  const sortedList = Object.values(itemMap).sort(
+    (a, b) => b.netRevenue - a.netRevenue
+  );
 
   return (
-    <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden transition-colors">
-      <div className="p-4 bg-muted/40 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-        <div>
-          <h3 className="font-bold text-foreground text-sm">Analisis Performa Per Menu</h3>
-          <p className="text-xs text-muted-foreground">
-            Omzet bersih &amp; laba bersih dihitung akurat setelah alokasi diskon voucher.
-          </p>
+    <div className="bg-surface-card rounded-2xl border border-border-warm shadow-soft-card overflow-hidden flex flex-col h-[340px]">
+      <div className="px-5 py-4 border-b border-border-warm flex flex-col sm:flex-row sm:items-center justify-between gap-1 shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8.5 h-8.5 bg-surface-muted text-ink-secondary rounded-xl flex items-center justify-center shrink-0">
+            <BarChart2 className="w-4 h-4" strokeWidth={1.85} />
+          </div>
+          <div>
+            <h3 className="font-heading font-bold text-ink-primary text-sm">
+              Performa Profitabilitas Per Menu
+            </h3>
+            <p className="text-[11px] text-ink-muted">
+              Omzet &amp; laba bersih setelah alokasi proporsional diskon voucher
+            </p>
+          </div>
         </div>
-        <span className="text-xs text-muted-foreground font-medium">Diurutkan Berdasarkan Omzet Bersih</span>
+        <span className="text-[11px] text-ink-muted font-medium tabular-nums">
+          {sortedList.length} produk terjual
+        </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="flex-1 overflow-auto">
         <Table>
-          <TableHeader className="bg-muted/50">
-            <TableRow>
-              <TableHead className="font-extrabold text-xs whitespace-nowrap">Nama Menu</TableHead>
-              <TableHead className="font-extrabold text-xs text-center whitespace-nowrap">Terjual (Qty)</TableHead>
-              <TableHead className="font-extrabold text-xs whitespace-nowrap">Omzet Netto (Rp)</TableHead>
-              <TableHead className="font-extrabold text-xs whitespace-nowrap">Total HPP (Rp)</TableHead>
-              <TableHead className="font-extrabold text-xs text-right whitespace-nowrap">Laba Bersih (Rp)</TableHead>
+          <TableHeader className="bg-surface-muted/80 sticky top-0 z-10 border-b border-border-warm">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted pl-5">
+                Nama Menu
+              </TableHead>
+              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted text-right">
+                Qty
+              </TableHead>
+              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted text-right">
+                Omzet Netto
+              </TableHead>
+              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted text-right">
+                Total HPP
+              </TableHead>
+              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted text-right pr-5">
+                Laba Bersih
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {sortedList.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-6 text-muted-foreground">
+                <TableCell
+                  colSpan={5}
+                  className="text-center py-10 text-ink-muted text-xs"
+                >
                   Belum ada data item terjual dalam periode ini.
                 </TableCell>
               </TableRow>
@@ -78,21 +119,32 @@ export default function MenuPerformanceTable({ transactions }: MenuPerformanceTa
               sortedList.map((item, idx) => {
                 const profit = item.netRevenue - item.hpp;
                 return (
-                  <TableRow key={idx} className="hover:bg-muted/40 transition-colors">
-                    <TableCell className="font-bold text-foreground">{item.name}</TableCell>
-                    <TableCell className="text-center font-mono font-bold text-foreground">
+                  <TableRow
+                    key={idx}
+                    className="hover:bg-surface-subtle/40 transition-colors border-b border-border-warm/60 last:border-b-0"
+                  >
+                    <TableCell className="font-semibold text-ink-primary text-xs pl-5">
+                      {item.name}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-ink-primary text-xs tabular-nums">
                       {item.qty}
                     </TableCell>
-                    <TableCell className="font-mono font-bold text-primary">
+                    <TableCell className="text-right font-semibold text-ink-primary text-xs tabular-nums">
                       Rp {item.netRevenue.toLocaleString("id-ID")}
                     </TableCell>
-                    <TableCell className="font-mono text-muted-foreground">
+                    <TableCell className="text-right text-ink-secondary text-xs tabular-nums">
                       Rp {item.hpp.toLocaleString("id-ID")}
                     </TableCell>
-                    <TableCell className={`text-right font-mono font-black ${
-                      profit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
-                    }`}>
-                      {profit >= 0 ? `+Rp ${profit.toLocaleString("id-ID")}` : `-Rp ${Math.abs(profit).toLocaleString("id-ID")}`}
+                    <TableCell
+                      className={`text-right font-bold text-xs tabular-nums pr-5 ${
+                        profit >= 0
+                          ? "text-forest-600 dark:text-forest-200"
+                          : "text-rose-600"
+                      }`}
+                    >
+                      {profit >= 0
+                        ? `+Rp ${profit.toLocaleString("id-ID")}`
+                        : `-Rp ${Math.abs(profit).toLocaleString("id-ID")}`}
                     </TableCell>
                   </TableRow>
                 );

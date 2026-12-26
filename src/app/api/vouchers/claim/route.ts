@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -41,10 +41,8 @@ export async function POST(request: Request) {
     }
 
     let voucher = null;
-    const prismaClient = prisma as any;
-
-    if (prismaClient && prismaClient.voucher) {
-      voucher = await prismaClient.voucher.findUnique({
+    if (prisma?.voucher) {
+      voucher = await prisma.voucher.findUnique({
         where: { code },
       });
     }

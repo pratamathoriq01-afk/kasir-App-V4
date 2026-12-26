@@ -116,7 +116,12 @@ export async function generateMultiModelAiText(
   // 3. Try NVIDIA Google DiffusionGemma 26B (Vision & Fast Multimodal)
   if (process.env.NVIDIA_GEMMA_API_KEY) {
     try {
-      const userContent: any = options.imageUrl
+      const userContent:
+        | string
+        | Array<
+            | { type: "text"; text: string }
+            | { type: "image_url"; image_url: { url: string } }
+          > = options.imageUrl
         ? [
             { type: "text", text: options.prompt },
             { type: "image_url", image_url: { url: options.imageUrl } },

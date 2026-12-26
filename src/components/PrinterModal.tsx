@@ -9,20 +9,17 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Usb,
   Bluetooth,
   Cpu,
   Printer,
-  CheckCircle2,
-  XCircle,
-  RefreshCw,
   PowerOff,
-  Sparkles,
   Info,
 } from "lucide-react";
 import { printerManager } from "@/lib/printer/printer-manager";
+import { Transaction } from "@/types";
+import { toast } from "sonner";
 
 interface PrinterModalProps {
   isOpen: boolean;
@@ -30,25 +27,33 @@ interface PrinterModalProps {
 }
 
 export default function PrinterModal({ isOpen, onClose }: PrinterModalProps) {
-  const [status, setStatus] = useState(() => printerManager.getPrinterStatus());
+  const [status, setStatus] = useState({
+    isUsb: false,
+    isSerial: false,
+    isBt: false,
+    isConnected: false,
+    activeType: null as string | null,
+    preferred: null as string | null,
+  });
+
   const [isConnecting, setIsConnecting] = useState<string | null>(null);
-  const [testPrintSuccess, setTestPrintSuccess] = useState<string | null>(null);
 
   const refreshStatus = () => {
     setStatus(printerManager.getPrinterStatus());
   };
 
   useEffect(() => {
-    if (isOpen) {
-      refreshStatus();
-      const interval = setInterval(refreshStatus, 1500);
-      return () => clearInterval(interval);
-    }
+    if (!isOpen) return;
+    const rafId = requestAnimationFrame(refreshStatus);
+    const interval = setInterval(refreshStatus, 1500);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearInterval(interval);
+    };
   }, [isOpen]);
 
   const handleConnect = async (method: "usb" | "serial" | "bluetooth") => {
     setIsConnecting(method);
-    setTestPrintSuccess(null);
     try {
       let ok = false;
       if (method === "usb") {
@@ -60,10 +65,11 @@ export default function PrinterModal({ isOpen, onClose }: PrinterModalProps) {
       }
       refreshStatus();
       if (ok) {
-        setTestPrintSuccess(`Printer berhasil terhubung via ${method.toUpperCase()}! 🎉`);
+        toast.success(`Printer terhubung via ${method.toUpperCase()}`);
       }
-    } catch (e: any) {
+    } catch (e) {
       console.warn("Connection error:", e);
+      toast.error("Gagal menghubungkan ke perangkat printer");
     } finally {
       setIsConnecting(null);
     }
@@ -72,223 +78,174 @@ export default function PrinterModal({ isOpen, onClose }: PrinterModalProps) {
   const handleDisconnect = async () => {
     await printerManager.disconnect();
     refreshStatus();
-    setTestPrintSuccess("Koneksi printer diputuskan.");
+    toast.info("Koneksi printer diputuskan");
   };
 
   const handleTestPrint = async () => {
     setIsConnecting("test");
-    setTestPrintSuccess(null);
     try {
-      const demoTransaction: any = {
+      const demoTransaction: Transaction = {
         id: "demo-test",
         orderNumber: "TEST-01",
         customerName: "Tes Printer POS",
         orderType: "dine-in",
         tableNumber: "01",
         subtotal: 15000,
+        discountType: null,
+        discountValue: 0,
         discountAmount: 0,
         tax: 0,
         total: 15000,
+        hppTotal: 0,
+        netProfit: 15000,
         cashReceived: 15000,
         change: 0,
         createdAt: new Date().toISOString(),
         items: [
           {
+            id: "test-item-1",
+            menuItemId: "test-menu-1",
             nameSnapshot: "Tes Cetak Thermal 58mm",
             qty: 1,
             priceSnapshot: 15000,
+            hppSnapshot: 0,
           },
         ],
       };
 
       const ok = await printerManager.print(demoTransaction, "customer");
       if (ok) {
-        setTestPrintSuccess("✅ Berhasil mencetak struk tes ke printer!");
+        toast.success("Struk tes berhasil dicetak ke printer thermal");
       } else {
-        setTestPrintSuccess("⚠️ Gagal mencetak. Pastikan printer terhubung dan kertas terpasang.");
+        toast.warning("Gagal mencetak. Pastikan printer menyala & kertas terpasang.");
       }
-    } catch (err: any) {
-      setTestPrintSuccess(`⚠️ Error cetak: ${err.message || "Gagal"}`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Gagal mencetak struk tes");
     } finally {
       setIsConnecting(null);
     }
   };
 
+  const methods = [
+    {
+      key: "bluetooth" as const,
+      title: "Bluetooth Wireless",
+      desc: status.isBt ? "Terhubung (Siap cetak struk)" : "Untuk HP, Tablet, atau Laptop",
+      active: status.isBt,
+      icon: Bluetooth,
+      cta: "Konek BT",
+    },
+    {
+      key: "usb" as const,
+      title: "Kabel USB Thermal",
+      desc: status.isUsb ? "Terhubung via WebUSB" : "Kabel USB langsung (PC / Laptop)",
+      active: status.isUsb,
+      icon: Usb,
+      cta: "Konek USB",
+    },
+    {
+      key: "serial" as const,
+      title: "Serial COM Port",
+      desc: status.isSerial ? "Terhubung via Serial COM" : "Virtual COM / RS232 Driver",
+      active: status.isSerial,
+      icon: Cpu,
+      cta: "Konek COM",
+    },
+  ];
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[95vw] sm:max-w-md p-0 overflow-hidden bg-card text-foreground rounded-2xl border border-border shadow-2xl">
-        <DialogHeader className="p-4 sm:p-5 bg-slate-900 text-white space-y-1">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-500 text-slate-950 shadow-md">
-                <Printer className="w-5 h-5" />
+      <DialogContent className="w-[95vw] sm:max-w-md p-0 overflow-hidden bg-surface-card text-ink-primary rounded-3xl border border-border-warm shadow-ambient-lg">
+        <DialogHeader className="px-5 py-4 bg-[#181412] text-white border-b border-[#2A2420] space-y-1">
+          <div className="flex items-center justify-between pr-6">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0">
+                <Printer className="w-4.5 h-4.5" strokeWidth={1.85} />
               </div>
               <div>
-                <DialogTitle className="text-base sm:text-lg font-black text-white">
-                  Koneksi Printer Thermal
+                <DialogTitle className="font-heading text-base font-bold text-white">
+                  Printer Thermal 58mm
                 </DialogTitle>
-                <DialogDescription className="text-xs text-slate-300">
-                  Hubungkan printer kasir 58mm (USB, COM, atau Bluetooth).
+                <DialogDescription className="text-xs text-[#B6ADA5]">
+                  Hubungkan printer via USB, COM, atau Bluetooth
                 </DialogDescription>
               </div>
             </div>
-            <Badge
-              className={`text-[10px] font-black px-2.5 py-1 ${
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border shrink-0 ${
                 status.isConnected
-                  ? "bg-emerald-500 text-slate-950"
-                  : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                  ? "bg-forest-600/30 text-[#A7D0BC] border-forest-500/40"
+                  : "bg-rose-500/20 text-rose-300 border-rose-500/30"
               }`}
             >
-              {status.isConnected ? `🟢 ${status.activeType} Aktif` : "🔴 Terputus"}
-            </Badge>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  status.isConnected ? "bg-forest-200 animate-pulse" : "bg-rose-400"
+                }`}
+              />
+              {status.isConnected ? `${status.activeType} Aktif` : "Terputus"}
+            </span>
           </div>
         </DialogHeader>
 
-        <div className="p-4 sm:p-5 space-y-4">
-          {testPrintSuccess && (
-            <div className="p-3 bg-primary/10 border border-primary/30 rounded-xl text-xs font-semibold text-primary flex items-center justify-between animate-in fade-in">
-              <span>{testPrintSuccess}</span>
-              <button
-                type="button"
-                onClick={() => setTestPrintSuccess(null)}
-                className="text-muted-foreground hover:text-foreground text-xs font-bold"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Connection Cards */}
+        <div className="p-5 space-y-4">
           <div className="space-y-2.5">
-            {/* Bluetooth Option */}
-            <div
-              className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                status.isBt
-                  ? "bg-emerald-500/10 border-emerald-500/50 ring-1 ring-emerald-500/30"
-                  : "bg-muted/40 border-border hover:border-primary/40"
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
+            {methods.map((m) => {
+              const Icon = m.icon;
+              return (
                 <div
-                  className={`p-2 rounded-xl shrink-0 ${
-                    status.isBt ? "bg-emerald-500 text-slate-950" : "bg-indigo-500/15 text-indigo-400"
+                  key={m.key}
+                  className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                    m.active
+                      ? "bg-forest-50 dark:bg-forest-700/20 border-forest-200 dark:border-forest-600/40"
+                      : "bg-surface-canvas/60 border-border-warm hover:border-brand-300"
                   }`}
                 >
-                  <Bluetooth className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="font-bold text-xs sm:text-sm text-foreground truncate">
-                    Bluetooth Wireless
-                  </h4>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {status.isBt ? "Terhubung (Siap cetak struk)" : "Untuk HP / Tablet / Laptop"}
-                  </p>
-                </div>
-              </div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        m.active
+                          ? "bg-forest-600 text-white"
+                          : "bg-surface-muted text-ink-secondary border border-border-warm"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" strokeWidth={1.85} />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-heading font-bold text-xs sm:text-sm text-ink-primary truncate">
+                        {m.title}
+                      </h4>
+                      <p className="text-[11px] text-ink-muted truncate">
+                        {m.desc}
+                      </p>
+                    </div>
+                  </div>
 
-              <Button
-                type="button"
-                size="sm"
-                variant={status.isBt ? "secondary" : "default"}
-                onClick={() => handleConnect("bluetooth")}
-                disabled={isConnecting !== null}
-                className="h-8 text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-              >
-                {isConnecting === "bluetooth"
-                  ? "Mencari..."
-                  : status.isBt
-                  ? "Hubungkan Ulang"
-                  : "Konek BT"}
-              </Button>
-            </div>
-
-            {/* WebUSB Option */}
-            <div
-              className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                status.isUsb
-                  ? "bg-emerald-500/10 border-emerald-500/50 ring-1 ring-emerald-500/30"
-                  : "bg-muted/40 border-border hover:border-primary/40"
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`p-2 rounded-xl shrink-0 ${
-                    status.isUsb ? "bg-emerald-500 text-slate-950" : "bg-emerald-500/15 text-emerald-400"
-                  }`}
-                >
-                  <Usb className="w-4 h-4" />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={m.active ? "outline" : "default"}
+                    onClick={() => handleConnect(m.key)}
+                    disabled={isConnecting !== null}
+                    className={`h-8 text-xs font-semibold rounded-xl shrink-0 cursor-pointer ${
+                      m.active
+                        ? "border-forest-200 text-forest-600 bg-surface-card"
+                        : "bg-[#181412] hover:bg-[#2E2723] text-white dark:bg-brand-500 dark:hover:bg-brand-600"
+                    }`}
+                  >
+                    {isConnecting === m.key
+                      ? "Mencari..."
+                      : m.active
+                      ? "Sambung Ulang"
+                      : m.cta}
+                  </Button>
                 </div>
-                <div className="min-w-0">
-                  <h4 className="font-bold text-xs sm:text-sm text-foreground truncate">
-                    Kabel USB Thermal
-                  </h4>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {status.isUsb ? "Terhubung via WebUSB" : "Kabel USB langsung (PC/Laptop)"}
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="button"
-                size="sm"
-                variant={status.isUsb ? "secondary" : "default"}
-                onClick={() => handleConnect("usb")}
-                disabled={isConnecting !== null}
-                className="h-8 text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-              >
-                {isConnecting === "usb"
-                  ? "Menghubungkan..."
-                  : status.isUsb
-                  ? "Hubungkan Ulang"
-                  : "Konek USB"}
-              </Button>
-            </div>
-
-            {/* Web Serial (COM Port) Option */}
-            <div
-              className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                status.isSerial
-                  ? "bg-emerald-500/10 border-emerald-500/50 ring-1 ring-emerald-500/30"
-                  : "bg-muted/40 border-border hover:border-primary/40"
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`p-2 rounded-xl shrink-0 ${
-                    status.isSerial ? "bg-emerald-500 text-slate-950" : "bg-teal-500/15 text-teal-400"
-                  }`}
-                >
-                  <Cpu className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="font-bold text-xs sm:text-sm text-foreground truncate">
-                    Serial COM Port
-                  </h4>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {status.isSerial ? "Terhubung via Serial COM" : "Virtual COM / RS232 Driver"}
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="button"
-                size="sm"
-                variant={status.isSerial ? "secondary" : "default"}
-                onClick={() => handleConnect("serial")}
-                disabled={isConnecting !== null}
-                className="h-8 text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-              >
-                {isConnecting === "serial"
-                  ? "Menghubungkan..."
-                  : status.isSerial
-                  ? "Hubungkan Ulang"
-                  : "Konek COM"}
-              </Button>
-            </div>
+              );
+            })}
           </div>
 
-          {/* Quick Actions Footer */}
-          <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
+          <div className="pt-3 border-t border-border-warm flex items-center justify-between gap-2">
             {status.isConnected ? (
               <>
                 <Button
@@ -296,10 +253,10 @@ export default function PrinterModal({ isOpen, onClose }: PrinterModalProps) {
                   variant="outline"
                   size="sm"
                   onClick={handleDisconnect}
-                  className="text-destructive hover:bg-destructive/10 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                  className="text-rose-600 hover:bg-rose-50 border-rose-200 text-xs font-semibold rounded-xl gap-1.5 cursor-pointer"
                 >
-                  <PowerOff className="w-3.5 h-3.5" />
-                  <span>Putuskan Koneksi</span>
+                  <PowerOff className="w-3.5 h-3.5" strokeWidth={1.85} />
+                  <span>Putuskan</span>
                 </Button>
 
                 <Button
@@ -307,24 +264,26 @@ export default function PrinterModal({ isOpen, onClose }: PrinterModalProps) {
                   size="sm"
                   onClick={handleTestPrint}
                   disabled={isConnecting !== null}
-                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold rounded-xl gap-1.5 shadow-md cursor-pointer"
+                  className="bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-xl gap-1.5 cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{isConnecting === "test" ? "Mencetak..." : "Tes Cetak Struk"}</span>
+                  <Printer className="w-3.5 h-3.5" strokeWidth={1.85} />
+                  <span>
+                    {isConnecting === "test" ? "Mencetak..." : "Tes Cetak Struk"}
+                  </span>
                 </Button>
               </>
             ) : (
-              <div className="w-full flex items-center justify-between text-xs text-muted-foreground">
+              <div className="w-full flex items-center justify-between text-xs text-ink-muted gap-2">
                 <span className="flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  Nyalakan printer &amp; pilih salah satu metode di atas.
+                  <Info className="w-3.5 h-3.5 text-gold-500 shrink-0" strokeWidth={1.85} />
+                  Nyalakan printer lalu pilih metode koneksi.
                 </span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={onClose}
-                  className="text-xs font-bold rounded-xl cursor-pointer"
+                  className="text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Tutup
                 </Button>

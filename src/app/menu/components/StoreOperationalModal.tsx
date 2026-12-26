@@ -7,31 +7,21 @@ import {
   fetchStoreSettingsFromDB,
   getStoredStoreSettings,
   subscribePOSSync,
+  DEFAULT_STORE_SETTINGS,
 } from "@/lib/data-service";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Clock,
   Store,
   CheckCircle2,
   XCircle,
-  Sparkles,
   Save,
-  Radio,
-  AlertTriangle,
-  MapPin,
-  Phone,
   Calendar,
-  Layers,
-  Check,
+  X,
 } from "lucide-react";
+import { toast } from "sonner";
 
 interface StoreOperationalModalProps {
   isOpen: boolean;
@@ -54,41 +44,59 @@ export default function StoreOperationalModal({
   onClose,
   onSaved,
 }: StoreOperationalModalProps) {
-  const [settings, setSettings] = useState<StoreSettings>(() => getStoredStoreSettings());
+  const [settings, setSettings] = useState<StoreSettings>(
+    DEFAULT_STORE_SETTINGS
+  );
   const [isOpenState, setIsOpenState] = useState<boolean>(true);
   const [openTime, setOpenTime] = useState<string>("08:00");
   const [closeTime, setCloseTime] = useState<string>("22:00");
   const [isAutoSchedule, setIsAutoSchedule] = useState<boolean>(true);
-  const [closedReason, setClosedReason] = useState<string>("Kedai sedang istirahat / tutup sementara.");
+  const [closedReason, setClosedReason] = useState<string>(
+    "Kedai sedang istirahat / tutup sementara."
+  );
   const [storeName, setStoreName] = useState<string>("Kedai Nyamleng");
   const [whatsapp, setWhatsapp] = useState<string>("085113661387");
-  const [address, setAddress] = useState<string>("Jl. Laksada Adi Sucipto Gg.14 No 42, Kelurahan Blimbing, Kota Malang");
-  
-  // 7-Day Weekly Schedule State
-  const [weeklySchedule, setWeeklySchedule] = useState<WeeklySchedule>(DEFAULT_DAYS);
-
+  const [address, setAddress] = useState<string>(
+    "Jl. Laksada Adi Sucipto Gg.14 No 42, Kelurahan Blimbing, Kota Malang"
+  );
+  const [weeklySchedule, setWeeklySchedule] =
+    useState<WeeklySchedule>(DEFAULT_DAYS);
   const [saving, setSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState<"general" | "weekly">("weekly");
-
-  // Current WIB time helper for live status calculation
   const [currentTimeWIB, setCurrentTimeWIB] = useState<string>("");
   const [currentDayName, setCurrentDayName] = useState<string>("Senin");
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setSettings(getStoredStoreSettings());
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   const updateClockAndDay = () => {
     const now = new Date();
     const hours = String(now.getHours()).padStart(2, "0");
     const minutes = String(now.getMinutes()).padStart(2, "0");
     setCurrentTimeWIB(`${hours}:${minutes}`);
-
-    const daysMap = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+    const daysMap = [
+      "Minggu",
+      "Senin",
+      "Selasa",
+      "Rabu",
+      "Kamis",
+      "Jumat",
+      "Sabtu",
+    ];
     setCurrentDayName(daysMap[now.getDay()]);
   };
 
   useEffect(() => {
-    updateClockAndDay();
+    const id = requestAnimationFrame(updateClockAndDay);
     const timer = setInterval(updateClockAndDay, 5000);
-    return () => clearInterval(timer);
+    return () => {
+      cancelAnimationFrame(id);
+      clearInterval(timer);
+    };
   }, []);
 
   const loadSettings = () => {
@@ -98,16 +106,22 @@ export default function StoreOperationalModal({
       setOpenTime(data.openTime || "08:00");
       setCloseTime(data.closeTime || "22:00");
       setIsAutoSchedule(data.isAutoSchedule ?? true);
-      setClosedReason(data.closedReason || "Kedai sedang istirahat / tutup sementara.");
+      setClosedReason(
+        data.closedReason || "Kedai sedang istirahat / tutup sementara."
+      );
       setStoreName(data.storeName || "Kedai Nyamleng");
       setWhatsapp(data.whatsapp || "085113661387");
-      setAddress(data.address || "Jl. Laksada Adi Sucipto Gg.14 No 42, Kelurahan Blimbing, Kota Malang");
+      setAddress(
+        data.address ||
+          "Jl. Laksada Adi Sucipto Gg.14 No 42, Kelurahan Blimbing, Kota Malang"
+      );
 
       if (data.weeklySchedule) {
         try {
-          const parsed = typeof data.weeklySchedule === "string"
-            ? JSON.parse(data.weeklySchedule)
-            : data.weeklySchedule;
+          const parsed =
+            typeof data.weeklySchedule === "string"
+              ? JSON.parse(data.weeklySchedule)
+              : data.weeklySchedule;
           if (Array.isArray(parsed) && parsed.length > 0) {
             setWeeklySchedule(parsed);
           }
@@ -121,34 +135,40 @@ export default function StoreOperationalModal({
   useEffect(() => {
     if (isOpen) {
       loadSettings();
-      setSaveSuccess(false);
     }
   }, [isOpen]);
 
   useEffect(() => {
     const unsubscribe = subscribePOSSync((type, payload) => {
       if (type === "STORE_SETTINGS_UPDATED" && payload) {
-        setSettings(payload);
-        setIsOpenState(payload.isOpen ?? true);
-        setOpenTime(payload.openTime || "08:00");
-        setCloseTime(payload.closeTime || "22:00");
-        setIsAutoSchedule(payload.isAutoSchedule ?? true);
-        setClosedReason(payload.closedReason || "Kedai sedang istirahat / tutup sementara.");
-        if (payload.weeklySchedule) {
+        const data = payload as StoreSettings;
+        setSettings(data);
+        setIsOpenState(data.isOpen ?? true);
+        setOpenTime(data.openTime || "08:00");
+        setCloseTime(data.closeTime || "22:00");
+        setIsAutoSchedule(data.isAutoSchedule ?? true);
+        setClosedReason(
+          data.closedReason || "Kedai sedang istirahat / tutup sementara."
+        );
+        if (data.weeklySchedule) {
           try {
-            const parsed = typeof payload.weeklySchedule === "string"
-              ? JSON.parse(payload.weeklySchedule)
-              : payload.weeklySchedule;
+            const parsed =
+              typeof data.weeklySchedule === "string"
+                ? JSON.parse(data.weeklySchedule)
+                : data.weeklySchedule;
             if (Array.isArray(parsed)) setWeeklySchedule(parsed);
-          } catch {}
+          } catch {
+            // ignore
+          }
         }
       }
     });
     return () => unsubscribe();
   }, []);
 
-  // Determine today's schedule
-  const todaySchedule = weeklySchedule.find((d) => d.dayName === currentDayName) || {
+  const todaySchedule = weeklySchedule.find(
+    (d) => d.dayName === currentDayName
+  ) || {
     dayName: currentDayName,
     isOpen: true,
     openTime: "08:00",
@@ -171,7 +191,7 @@ export default function StoreOperationalModal({
   const handleUpdateDay = (
     index: number,
     field: "isOpen" | "openTime" | "closeTime",
-    val: any
+    val: boolean | string
   ) => {
     const updated = [...weeklySchedule];
     updated[index] = { ...updated[index], [field]: val };
@@ -179,13 +199,15 @@ export default function StoreOperationalModal({
   };
 
   const handleApplyToAllDays = (sourceDay: DaySchedule) => {
-    if (!confirm(`Terapkan jam buka ${sourceDay.openTime} - ${sourceDay.closeTime} ke seluruh 7 hari?`)) return;
     const updated = weeklySchedule.map((d) => ({
       ...d,
       openTime: sourceDay.openTime,
       closeTime: sourceDay.closeTime,
     }));
     setWeeklySchedule(updated);
+    toast.success(
+      `Jam ${sourceDay.openTime}–${sourceDay.closeTime} diterapkan ke 7 hari`
+    );
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -204,19 +226,15 @@ export default function StoreOperationalModal({
         weeklySchedule: JSON.stringify(weeklySchedule),
       };
 
-      // 0ms Optimistic UI + Instant Broadcast
       await saveStoreSettingsOptimistic(payload, settings);
       if (onSaved) {
         onSaved({ ...settings, ...payload });
       }
-      setSaveSuccess(true);
-      setTimeout(() => {
-        setSaveSuccess(false);
-        onClose();
-      }, 800);
+      toast.success("Jadwal operasional & profil kedai tersimpan");
+      onClose();
     } catch (err) {
       console.error("Failed to save operational settings:", err);
-      alert("Gagal menyimpan pengaturan operasional toko.");
+      toast.error("Gagal menyimpan pengaturan operasional kedai.");
     } finally {
       setSaving(false);
     }
@@ -226,20 +244,20 @@ export default function StoreOperationalModal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="w-[96vw] sm:w-[94vw] md:max-w-3xl lg:max-w-4xl max-h-[90vh] p-0 overflow-hidden bg-card border-border shadow-2xl rounded-3xl flex flex-col"
+        className="w-[96vw] sm:w-[94vw] md:max-w-3xl max-h-[90vh] p-0 overflow-hidden bg-surface-card border border-border-warm shadow-ambient-lg rounded-3xl flex flex-col"
       >
-        {/* Header Banner */}
-        <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-green-800 p-4 sm:p-5 text-white flex items-center justify-between shrink-0 border-b border-emerald-600/30">
+        {/* Header */}
+        <div className="bg-[#181412] px-5 py-4 text-white flex items-center justify-between shrink-0 border-b border-[#2A2420]">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-white/20 backdrop-blur-xs text-white shadow-inner">
-              <Store className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5" strokeWidth={1.85} />
             </div>
             <div>
-              <DialogTitle className="text-base sm:text-lg font-black tracking-tight text-white">
-                Jam Operasional 7 Hari Toko
+              <DialogTitle className="font-heading text-base font-bold text-white">
+                Jam Operasional &amp; Profil Kedai
               </DialogTitle>
-              <p className="text-xs text-emerald-100 font-medium">
-                Atur jadwal buka &amp; tutup 7 hari kedepan (Senin–Minggu) realtime 0ms.
+              <p className="text-xs text-[#B6ADA5]">
+                Jadwal 7 hari tersinkronisasi realtime ke Menu Digital
               </p>
             </div>
           </div>
@@ -247,311 +265,309 @@ export default function StoreOperationalModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors text-sm font-bold cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" strokeWidth={2} />
           </button>
         </div>
 
-        {/* Live Operational Status Banner */}
-        <div className="p-4 sm:px-6 pt-4 shrink-0">
+        {/* Status Banner + Tabs */}
+        <div className="px-5 pt-4 space-y-3 shrink-0 bg-surface-card border-b border-border-warm pb-3">
           <div
-            className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+            className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${
               effectiveStatus
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-200"
-                : "bg-rose-500/10 border-rose-500/30 text-rose-950 dark:text-rose-200"
+                ? "bg-forest-50 border-forest-200 dark:bg-forest-700/20 dark:border-forest-600/40"
+                : "bg-rose-50 border-rose-200 dark:bg-rose-950/30 dark:border-rose-800/50"
             }`}
           >
             <div className="flex items-center gap-3">
               <div
-                className={`p-2.5 rounded-xl ${
-                  effectiveStatus ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  effectiveStatus
+                    ? "bg-forest-600 text-white"
+                    : "bg-rose-600 text-white"
                 }`}
               >
                 {effectiveStatus ? (
-                  <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
+                  <CheckCircle2 className="w-5 h-5" strokeWidth={2} />
                 ) : (
-                  <XCircle className="w-5 h-5 stroke-[2.5]" />
+                  <XCircle className="w-5 h-5" strokeWidth={2} />
                 )}
               </div>
               <div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider block opacity-80">
-                  Status Live Menu Digital — Hari Ini ({currentDayName}, {currentTimeWIB} WIB)
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-secondary block tabular-nums">
+                  Status Live — {currentDayName}, {currentTimeWIB} WIB
                 </span>
-                <span className="text-sm sm:text-base font-black flex items-center gap-1.5">
-                  {effectiveStatus ? "🟢 SEDANG BUKA (Menerima Pesanan)" : "🔴 SEDANG TUTUP (Tidak Menerima Order)"}
+                <span
+                  className={`font-heading text-sm font-bold ${
+                    effectiveStatus
+                      ? "text-forest-600 dark:text-forest-200"
+                      : "text-rose-600 dark:text-rose-300"
+                  }`}
+                >
+                  {effectiveStatus
+                    ? "Sedang Buka — Menerima Pesanan"
+                    : "Sedang Tutup — Tidak Menerima Pesanan"}
                 </span>
               </div>
             </div>
 
-            <Badge
-              variant={effectiveStatus ? "default" : "destructive"}
-              className="text-xs font-mono font-bold px-3.5 py-1 rounded-xl"
-            >
-              {todaySchedule.openTime} - {todaySchedule.closeTime} WIB
-            </Badge>
+            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-surface-card border border-border-warm text-ink-primary tabular-nums">
+              {todaySchedule.openTime} – {todaySchedule.closeTime} WIB
+            </span>
           </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 mt-4 border-b border-border pb-2">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface-muted border border-border-warm">
             <button
               type="button"
               onClick={() => setActiveTab("weekly")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "weekly"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
+                  ? "bg-[#181412] text-white dark:bg-brand-500 shadow-xs"
+                  : "text-ink-secondary hover:text-ink-primary"
               }`}
             >
-              <Calendar className="w-4 h-4" />
-              <span>Jadwal 7 Hari Kedepan (Senin–Minggu)</span>
+              <Calendar className="w-3.5 h-3.5" strokeWidth={1.85} />
+              <span>Jadwal 7 Hari</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("general")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "general"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
+                  ? "bg-[#181412] text-white dark:bg-brand-500 shadow-xs"
+                  : "text-ink-secondary hover:text-ink-primary"
               }`}
             >
-              <Store className="w-4 h-4" />
-              <span>Saklar Manual &amp; Profil Toko</span>
+              <Store className="w-3.5 h-3.5" strokeWidth={1.85} />
+              <span>Saklar Manual &amp; Profil</span>
             </button>
           </div>
         </div>
 
-        {/* Form Body - Scrollable Area */}
-        <form onSubmit={handleSave} className="p-4 sm:p-6 pt-2 space-y-4 overflow-y-auto flex-1">
-          {/* TAB 1: 7-DAY WEEKLY SCHEDULE */}
+        {/* Form Body */}
+        <form
+          onSubmit={handleSave}
+          className="p-5 space-y-4 overflow-y-auto flex-1 bg-surface-canvas/40"
+        >
           {activeTab === "weekly" && (
-            <div className="space-y-3 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground">
-                  Atur Jam Buka &amp; Tutup Masing-Masing Hari:
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Menu Digital otomatis buka/tutup sesuai jam hari berjalan.
-                </span>
-              </div>
+            <div className="space-y-2.5">
+              {weeklySchedule.map((day, idx) => {
+                const isToday = day.dayName === currentDayName;
+                return (
+                  <div
+                    key={day.dayName}
+                    className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
+                      isToday
+                        ? "bg-brand-50/70 dark:bg-brand-500/10 border-brand-300"
+                        : day.isOpen
+                        ? "bg-surface-card border-border-warm"
+                        : "bg-surface-muted/50 border-border-warm/60 opacity-65"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateDay(idx, "isOpen", !day.isOpen)
+                        }
+                        className={`w-10 h-8 rounded-xl font-bold text-[11px] flex items-center justify-center transition-colors cursor-pointer ${
+                          day.isOpen
+                            ? "bg-forest-600 text-white"
+                            : "bg-surface-muted border border-border-warm text-ink-muted"
+                        }`}
+                      >
+                        {day.isOpen ? "ON" : "OFF"}
+                      </button>
 
-              <div className="space-y-2.5">
-                {weeklySchedule.map((day, idx) => {
-                  const isToday = day.dayName === currentDayName;
-                  return (
-                    <div
-                      key={day.dayName}
-                      className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
-                        isToday
-                          ? "bg-primary/10 border-primary/50 ring-1 ring-primary/30"
-                          : day.isOpen
-                          ? "bg-background border-border"
-                          : "bg-muted/40 border-border/60 opacity-60"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateDay(idx, "isOpen", !day.isOpen)}
-                          className={`w-9 h-9 rounded-xl font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
-                            day.isOpen
-                              ? "bg-emerald-600 text-white font-extrabold shadow-xs"
-                              : "bg-muted border border-border text-muted-foreground"
-                          }`}
-                          title={day.isOpen ? "Status: Buka" : "Status: Tutup"}
-                        >
-                          {day.isOpen ? "ON" : "OFF"}
-                        </button>
-
-                        <div>
-                          <span className="font-extrabold text-sm text-foreground flex items-center gap-1.5">
-                            {day.dayName}
-                            {isToday && (
-                              <Badge className="bg-amber-500 text-slate-950 font-black text-[9.5px] px-1.5 py-0">
-                                HARI INI
-                              </Badge>
-                            )}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {day.isOpen ? "Status: Buka Menerima Order" : "Status: Libur / Tutup"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Open & Close Time Inputs */}
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1.5 bg-background p-1 rounded-xl border border-border">
-                          <Clock className="w-3.5 h-3.5 text-muted-foreground ml-2" />
-                          <Input
-                            type="time"
-                            disabled={!day.isOpen}
-                            value={day.openTime}
-                            onChange={(e) => handleUpdateDay(idx, "openTime", e.target.value)}
-                            className="h-9 w-24 text-xs font-mono font-bold border-0 bg-transparent p-0 focus-visible:ring-0 text-center"
-                          />
-                          <span className="text-xs text-muted-foreground font-bold">s/d</span>
-                          <Input
-                            type="time"
-                            disabled={!day.isOpen}
-                            value={day.closeTime}
-                            onChange={(e) => handleUpdateDay(idx, "closeTime", e.target.value)}
-                            className="h-9 w-24 text-xs font-mono font-bold border-0 bg-transparent p-0 focus-visible:ring-0 text-center"
-                          />
-                          <span className="text-xs font-bold text-muted-foreground mr-2">WIB</span>
-                        </div>
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleApplyToAllDays(day)}
-                          className="h-9 px-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer rounded-xl shrink-0"
-                          title="Samakan jam hari ini ke 7 hari"
-                        >
-                          Samakan
-                        </Button>
+                      <div>
+                        <span className="font-heading font-bold text-sm text-ink-primary flex items-center gap-1.5">
+                          {day.dayName}
+                          {isToday && (
+                            <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-brand-500 text-white">
+                              Hari Ini
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-ink-muted">
+                          {day.isOpen ? "Buka menerima pesanan" : "Libur / Tutup"}
+                        </span>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 bg-surface-card px-2.5 py-1 rounded-xl border border-border-warm tabular-nums">
+                        <Clock
+                          className="w-3.5 h-3.5 text-ink-muted"
+                          strokeWidth={1.85}
+                        />
+                        <Input
+                          type="time"
+                          disabled={!day.isOpen}
+                          value={day.openTime}
+                          onChange={(e) =>
+                            handleUpdateDay(idx, "openTime", e.target.value)
+                          }
+                          className="h-8 w-22 text-xs font-semibold border-0 bg-transparent p-0 focus-visible:ring-0 text-center"
+                        />
+                        <span className="text-xs text-ink-muted">–</span>
+                        <Input
+                          type="time"
+                          disabled={!day.isOpen}
+                          value={day.closeTime}
+                          onChange={(e) =>
+                            handleUpdateDay(idx, "closeTime", e.target.value)
+                          }
+                          className="h-8 w-22 text-xs font-semibold border-0 bg-transparent p-0 focus-visible:ring-0 text-center"
+                        />
+                        <span className="text-[11px] font-medium text-ink-muted">
+                          WIB
+                        </span>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleApplyToAllDays(day)}
+                        className="h-8 px-2.5 text-[11px] font-semibold text-ink-secondary hover:text-ink-primary hover:bg-surface-muted cursor-pointer rounded-xl shrink-0"
+                      >
+                        Samakan
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          {/* TAB 2: GENERAL PROFIL & MANUAL SWITCH */}
           {activeTab === "general" && (
-            <div className="space-y-4 animate-in fade-in duration-200">
-              {/* Saklar Utama Buka / Tutup Toko */}
+            <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-foreground">
-                  Saklar Manual Override (Paksa Buka / Tutup)
+                <label className="block text-xs font-semibold text-ink-primary">
+                  Saklar Manual Override
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setIsOpenState(true)}
-                    className={`p-3 rounded-2xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                       isOpenState
-                        ? "bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/40"
-                        : "bg-muted hover:bg-muted/80 text-muted-foreground border-border"
+                        ? "bg-forest-600 text-white border-forest-600 shadow-xs"
+                        : "bg-surface-card hover:bg-surface-muted text-ink-secondary border-border-warm"
                     }`}
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>🟢 Paksa TOKO BUKA</span>
+                    <CheckCircle2 className="w-4 h-4" strokeWidth={2} />
+                    <span>Buka Kedai</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setIsOpenState(false)}
-                    className={`p-3 rounded-2xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                       !isOpenState
-                        ? "bg-rose-600 text-white border-rose-600 shadow-md ring-2 ring-rose-500/40"
-                        : "bg-muted hover:bg-muted/80 text-muted-foreground border-border"
+                        ? "bg-rose-600 text-white border-rose-600 shadow-xs"
+                        : "bg-surface-card hover:bg-surface-muted text-ink-secondary border-border-warm"
                     }`}
                   >
-                    <XCircle className="w-4 h-4" />
-                    <span>🔴 Paksa TOKO TUTUP</span>
+                    <XCircle className="w-4 h-4" strokeWidth={2} />
+                    <span>Tutup Sementara</span>
                   </button>
                 </div>
               </div>
 
-              {/* Mode Otomatis Checkbox */}
-              <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-muted/30 border border-border cursor-pointer">
+              <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-surface-card border border-border-warm cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isAutoSchedule}
                   onChange={(e) => setIsAutoSchedule(e.target.checked)}
-                  className="w-5 h-5 rounded-md border-border text-primary accent-primary cursor-pointer"
+                  className="w-4.5 h-4.5 rounded accent-brand-500 cursor-pointer"
                 />
                 <div>
-                  <span className="text-xs sm:text-sm font-bold text-foreground block">
-                    Aktifkan Mode Jadwal Otomatis 7 Hari
+                  <span className="text-xs font-semibold text-ink-primary block">
+                    Mode Jadwal Otomatis 7 Hari
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    Menu Digital otomatis buka/tutup sesuai jam operasional masing-masing hari.
+                  <span className="text-[11px] text-ink-muted">
+                    Status Menu Digital mengikuti jam buka/tutup setiap hari secara otomatis.
                   </span>
                 </div>
               </label>
 
-              {/* Pesan Saat Tutup */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-foreground">
-                  Pesan Pemberitahuan Saat Kedai Tutup
+                <label className="block text-xs font-semibold text-ink-primary">
+                  Pesan Saat Kedai Tutup
                 </label>
                 <Input
                   type="text"
                   value={closedReason}
                   onChange={(e) => setClosedReason(e.target.value)}
-                  placeholder="Contoh: Kedai sedang istirahat. Kembali buka besok jam 08:00 WIB."
-                  className="h-11 text-xs sm:text-sm font-medium bg-background rounded-xl w-full"
+                  className="h-10 text-xs bg-surface-card border-border-warm rounded-xl w-full"
                 />
               </div>
 
-              {/* Profil Toko */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-foreground">Nama Kedai / Usaha</label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink-primary">
+                    Nama Kedai
+                  </label>
                   <Input
                     type="text"
                     value={storeName}
                     onChange={(e) => setStoreName(e.target.value)}
-                    className="h-11 font-bold text-xs sm:text-sm bg-background rounded-xl w-full"
+                    className="h-10 font-semibold text-xs bg-surface-card border-border-warm rounded-xl w-full"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-foreground">Nomor WA Layanan</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink-primary">
+                    WhatsApp Layanan
+                  </label>
                   <Input
                     type="text"
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value)}
-                    className="h-11 font-mono font-bold text-xs sm:text-sm bg-background rounded-xl w-full"
+                    className="h-10 font-mono font-semibold text-xs bg-surface-card border-border-warm rounded-xl w-full"
                   />
                 </div>
 
-                <div className="space-y-1 md:col-span-2">
-                  <label className="text-xs font-bold text-foreground">Alamat Usaha Lengkap</label>
+                <div className="space-y-1.5 md:col-span-2">
+                  <label className="text-xs font-semibold text-ink-primary">
+                    Alamat Usaha
+                  </label>
                   <Input
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className="h-11 text-xs sm:text-sm bg-background rounded-xl w-full"
+                    className="h-10 text-xs bg-surface-card border-border-warm rounded-xl w-full"
                   />
                 </div>
               </div>
             </div>
           )}
 
-          {/* Form Action Footer */}
-          <div className="pt-3 border-t border-border flex items-center justify-between gap-3 shrink-0">
-            {saveSuccess ? (
-              <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 animate-in fade-in">
-                <Check className="w-4 h-4 stroke-[3]" />
-                <span>Jadwal Operasional Berhasil Disimpan &amp; Tersinkron Realtime! ✨</span>
-              </div>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                Disinkronkan otomatis 0ms ke Supabase DB &amp; Menu Digital.
-              </span>
-            )}
+          {/* Footer */}
+          <div className="pt-3 border-t border-border-warm flex items-center justify-between gap-3 shrink-0">
+            <span className="text-[11px] text-ink-muted hidden sm:inline">
+              Sinkronisasi langsung ke Supabase &amp; Menu Digital
+            </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <Button
                 type="button"
                 variant="outline"
                 onClick={onClose}
-                className="h-11 px-6 text-xs sm:text-sm font-bold rounded-xl cursor-pointer"
+                className="h-10 px-5 text-xs font-semibold rounded-xl border-border-warm cursor-pointer"
               >
                 Batal
               </Button>
               <Button
                 type="submit"
                 disabled={saving}
-                className="h-11 px-8 text-xs sm:text-sm font-extrabold gap-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-md cursor-pointer"
+                className="h-10 px-6 text-xs font-bold gap-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white cursor-pointer"
               >
-                <Save className="w-4 h-4 stroke-[2.5]" />
-                <span>{saving ? "Menyimpan..." : "Simpan Jadwal 7 Hari ✨"}</span>
+                <Save className="w-4 h-4" strokeWidth={2} />
+                <span>{saving ? "Menyimpan..." : "Simpan Pengaturan"}</span>
               </Button>
             </div>
           </div>

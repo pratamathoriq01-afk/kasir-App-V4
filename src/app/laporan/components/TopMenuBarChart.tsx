@@ -8,6 +8,7 @@ import {
   Title,
   Tooltip,
   Legend,
+  type ChartOptions,
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
 import { Transaction } from "@/types";
@@ -28,11 +29,16 @@ interface TopMenuBarChartProps {
   transactions: Transaction[];
 }
 
-export default function TopMenuBarChart({ transactions }: TopMenuBarChartProps) {
+export default function TopMenuBarChart({
+  transactions,
+}: TopMenuBarChartProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
-  const itemMap: Record<string, { name: string; qty: number; revenue: number }> = {};
+  const itemMap: Record<
+    string,
+    { name: string; qty: number; revenue: number }
+  > = {};
 
   transactions.forEach((t) => {
     t.items.forEach((item) => {
@@ -56,40 +62,44 @@ export default function TopMenuBarChart({ transactions }: TopMenuBarChartProps) 
     labels: labels.length > 0 ? labels : ["Belum ada transaksi"],
     datasets: [
       {
-        label: "Porsi Terjual (Qty)",
+        label: "Porsi Terjual",
         data: qtyData.length > 0 ? qtyData : [0],
-        backgroundColor: isDark ? "rgba(245, 158, 11, 0.85)" : "rgba(217, 119, 6, 0.85)",
-        borderColor: isDark ? "#F59E0B" : "#D97706",
-        borderWidth: 1.5,
+        backgroundColor: isDark
+          ? "rgba(218, 109, 70, 0.88)"
+          : "rgba(200, 67, 27, 0.88)",
+        borderColor: isDark ? "#DA6D46" : "#C8431B",
+        borderWidth: 1,
         borderRadius: 8,
         borderSkipped: false,
       },
     ],
   };
 
-  const options: any = useMemo(
+  const options: ChartOptions<"bar"> = useMemo(
     () => ({
       indexAxis: "y" as const,
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: {
-          display: false,
-        },
+        legend: { display: false },
         tooltip: {
-          backgroundColor: isDark ? "rgba(15, 23, 42, 0.95)" : "rgba(30, 41, 59, 0.95)",
+          backgroundColor: "#181412",
+          titleColor: "#FAF8F5",
+          bodyColor: "#E7E1D8",
+          borderColor: "#302924",
+          borderWidth: 1,
           titleFont: { size: 12, weight: "bold" },
           bodyFont: { size: 11 },
           padding: 12,
           cornerRadius: 12,
           callbacks: {
-            label: function (context: any) {
+            label: function (context) {
               const idx = context.dataIndex;
               const item = sortedItems[idx];
               if (!item) return "";
               return [
                 `  Terjual: ${item.qty} porsi`,
-                `  Total Omzet: Rp ${item.revenue.toLocaleString("id-ID")}`,
+                `  Omzet: Rp ${item.revenue.toLocaleString("id-ID")}`,
               ];
             },
           },
@@ -98,18 +108,20 @@ export default function TopMenuBarChart({ transactions }: TopMenuBarChartProps) 
       scales: {
         x: {
           grid: {
-            color: isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(226, 232, 240, 0.7)",
+            color: isDark
+              ? "rgba(231, 225, 216, 0.08)"
+              : "rgba(231, 225, 216, 0.85)",
           },
           ticks: {
-            font: { size: 10, weight: "bold" },
-            color: isDark ? "#94A3B8" : "#64748B",
+            font: { size: 10.5, weight: "bold" },
+            color: isDark ? "#8E847C" : "#8C837C",
           },
         },
         y: {
           grid: { display: false },
           ticks: {
             font: { size: 11, weight: "bold" },
-            color: isDark ? "#F1F5F9" : "#1E293B",
+            color: isDark ? "#FAF8F5" : "#181412",
           },
         },
       },
@@ -118,20 +130,24 @@ export default function TopMenuBarChart({ transactions }: TopMenuBarChartProps) 
   );
 
   return (
-    <div className="bg-card p-5 rounded-3xl border border-border shadow-xs flex flex-col h-88 transition-colors">
-      <div className="flex items-center justify-between mb-3 border-b border-border pb-3">
+    <div className="bg-surface-card p-5 rounded-2xl border border-border-warm shadow-soft-card flex flex-col h-[340px]">
+      <div className="flex items-center justify-between mb-3 border-b border-border-warm pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-amber-500 text-slate-950 dark:bg-amber-400 rounded-xl shadow-xs">
-            <Flame className="w-4 h-4" />
+          <div className="w-8.5 h-8.5 bg-brand-50 dark:bg-brand-500/15 text-brand-500 rounded-xl flex items-center justify-center shrink-0">
+            <Flame className="w-4 h-4" strokeWidth={1.85} />
           </div>
           <div>
-            <h3 className="font-bold text-foreground text-sm">Top 5 Menu Terlaris (Best Seller)</h3>
-            <p className="text-[11px] text-muted-foreground">Paling banyak dipesan oleh pelanggan.</p>
+            <h3 className="font-heading font-bold text-ink-primary text-sm">
+              Top 5 Menu Terlaris
+            </h3>
+            <p className="text-[11px] text-ink-muted">
+              Peringkat volume porsi terjual tertinggi
+            </p>
           </div>
         </div>
 
-        <span className="text-[10px] font-extrabold text-amber-900 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 px-2 py-0.5 rounded-full">
-          RANKING #1-#5
+        <span className="text-[10.5px] font-semibold text-brand-600 dark:text-brand-300 bg-brand-50 dark:bg-brand-500/15 border border-brand-200/70 px-2.5 py-0.5 rounded-full">
+          Best Seller
         </span>
       </div>
 

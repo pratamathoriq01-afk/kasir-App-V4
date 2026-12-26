@@ -2,7 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { MenuItem, AddOn } from "@/types";
-import { getStoredMenuItems, getStoredAddOns, fetchAddOnsFromDB } from "@/lib/data-service";
+import {
+  getStoredMenuItems,
+  getStoredAddOns,
+  fetchAddOnsFromDB,
+} from "@/lib/data-service";
 import {
   Dialog,
   DialogContent,
@@ -16,8 +20,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Check, Sparkles, Plus } from "lucide-react";
+import { Check, SlidersHorizontal } from "lucide-react";
 
 interface AddOnPickerModalProps {
   isOpen: boolean;
@@ -51,7 +54,8 @@ export default function AddOnPickerModal({
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const id = requestAnimationFrame(() => {
       setSelectedAddOns([]);
       if (availableAddOns && availableAddOns.length > 0) {
         setAllAddOns(availableAddOns);
@@ -65,7 +69,8 @@ export default function AddOnPickerModal({
           });
         }
       }
-    }
+    });
+    return () => cancelAnimationFrame(id);
   }, [isOpen, menuItem, availableAddOns]);
 
   if (!menuItem) return null;
@@ -94,13 +99,28 @@ export default function AddOnPickerModal({
   const normalizeCat = (c?: string | null): string => {
     if (!c) return "Semua";
     const clean = c.replace(/[^\w\s]/g, "").trim().toLowerCase();
-    if (clean.includes("minuman") || clean.includes("paket")) return "Pilihan Minuman Paket";
-    if (clean.includes("nasi") || clean.includes("karbo")) return "Pilihan Nasi";
+    if (clean.includes("minuman") || clean.includes("paket"))
+      return "Pilihan Minuman Paket";
+    if (clean.includes("nasi") || clean.includes("karbo"))
+      return "Pilihan Nasi";
     if (clean.includes("sambal")) return "Pilihan Sambal";
-    if (clean.includes("pedas") || clean.includes("level pedas")) return "Level Pedas";
-    if (clean.includes("manis") || clean.includes("gula") || clean.includes("sugar")) return "Level Manis";
-    if (clean.includes("es") || clean.includes("suhu") || clean.includes("ice") || clean.includes("hangat")) return "Level Es";
-    if (clean.includes("topping") || clean.includes("lauk")) return "Ekstra Topping";
+    if (clean.includes("pedas") || clean.includes("level pedas"))
+      return "Level Pedas";
+    if (
+      clean.includes("manis") ||
+      clean.includes("gula") ||
+      clean.includes("sugar")
+    )
+      return "Level Manis";
+    if (
+      clean.includes("es") ||
+      clean.includes("suhu") ||
+      clean.includes("ice") ||
+      clean.includes("hangat")
+    )
+      return "Level Es";
+    if (clean.includes("topping") || clean.includes("lauk"))
+      return "Ekstra Topping";
     return c.trim();
   };
 
@@ -108,39 +128,43 @@ export default function AddOnPickerModal({
     ? menuItem.allowedAddOnCategories
     : null;
 
-  // Filter only active add-ons
   const activeAddOns = allAddOns.filter((a) => a.isActive !== false);
 
   const isGroupAllowed = (standardGroup: string, defaultCheck: boolean) => {
     if (allowedCats && allowedCats.length > 0) {
-      const cleanStandard = standardGroup.toLowerCase().replace(/[^\w\s]/g, "").trim();
+      const cleanStandard = standardGroup
+        .toLowerCase()
+        .replace(/[^\w\s]/g, "")
+        .trim();
       return allowedCats.some((c) => {
         const cleanC = c.toLowerCase().replace(/[^\w\s]/g, "").trim();
-        return cleanC === cleanStandard || cleanC.includes(cleanStandard) || cleanStandard.includes(cleanC);
+        return (
+          cleanC === cleanStandard ||
+          cleanC.includes(cleanStandard) ||
+          cleanStandard.includes(cleanC)
+        );
       });
     }
     return defaultCheck;
   };
 
-  // 1. Pilihan Nasi (Khusus Makanan - strictly Pilihan Nasi)
-  const rawNasiAddOns = activeAddOns.filter(
-    (a) => normalizeCat(a.category) === "Pilihan Nasi"
-  );
-  const nasiAddOns = isFoodItem && isGroupAllowed("Pilihan Nasi", isFoodItem) ? rawNasiAddOns : [];
+  const nasiAddOns =
+    isFoodItem && isGroupAllowed("Pilihan Nasi", isFoodItem)
+      ? activeAddOns.filter((a) => normalizeCat(a.category) === "Pilihan Nasi")
+      : [];
 
-  // 2. Pilihan Sambal (Khusus Makanan - strictly Pilihan Sambal)
-  const rawSambalAddOns = activeAddOns.filter(
-    (a) => normalizeCat(a.category) === "Pilihan Sambal"
-  );
-  const sambalAddOns = isFoodItem && isGroupAllowed("Pilihan Sambal", isFoodItem) ? rawSambalAddOns : [];
+  const sambalAddOns =
+    isFoodItem && isGroupAllowed("Pilihan Sambal", isFoodItem)
+      ? activeAddOns.filter(
+          (a) => normalizeCat(a.category) === "Pilihan Sambal"
+        )
+      : [];
 
-  // 3. Level Pedas (Khusus Makanan - strictly Level Pedas)
-  const rawPedasAddOns = activeAddOns.filter(
-    (a) => normalizeCat(a.category) === "Level Pedas"
-  );
-  const pedasAddOns = isFoodItem && isGroupAllowed("Level Pedas", isFoodItem) ? rawPedasAddOns : [];
+  const pedasAddOns =
+    isFoodItem && isGroupAllowed("Level Pedas", isFoodItem)
+      ? activeAddOns.filter((a) => normalizeCat(a.category) === "Level Pedas")
+      : [];
 
-  // 4. Pilihan Minuman Paket (Khusus Paket Bundling/Komplit - strictly Pilihan Minuman Paket)
   const rawPaketDrinkAddOns = activeAddOns.filter(
     (a) => normalizeCat(a.category) === "Pilihan Minuman Paket"
   );
@@ -149,7 +173,8 @@ export default function AddOnPickerModal({
     .filter(
       (m) =>
         m.isActive !== false &&
-        (m.category.toLowerCase().includes("minuman") || m.category.toLowerCase().includes("drink"))
+        (m.category.toLowerCase().includes("minuman") ||
+          m.category.toLowerCase().includes("drink"))
     )
     .map((m) => ({
       id: `etalase-drink-${m.id}`,
@@ -162,34 +187,43 @@ export default function AddOnPickerModal({
 
   const combinedPaketDrinkAddOns = [...rawPaketDrinkAddOns];
   for (const ed of etalaseDrinks) {
-    const cleanEd = ed.name.toLowerCase().replace(/\s*\(.*?\)/g, "").trim();
+    const cleanEd = ed.name
+      .toLowerCase()
+      .replace(/\s*\(.*?\)/g, "")
+      .trim();
     const exists = combinedPaketDrinkAddOns.some((a) => {
-      const cleanA = a.name.toLowerCase().replace(/\s*\(.*?\)/g, "").trim();
+      const cleanA = a.name
+        .toLowerCase()
+        .replace(/\s*\(.*?\)/g, "")
+        .trim();
       return cleanA === cleanEd;
     });
     if (!exists) {
       combinedPaketDrinkAddOns.push(ed);
     }
   }
-  const paketDrinkAddOns = isPaketItem && isGroupAllowed("Pilihan Minuman Paket", isPaketItem) ? combinedPaketDrinkAddOns : [];
 
-  // 5. Level Manis (Minuman atau Paket - strictly Level Manis)
-  const rawSugarAddOns = activeAddOns.filter(
-    (a) => normalizeCat(a.category) === "Level Manis"
-  );
-  const sugarAddOns = (isPaketItem || isDrinkItem || isGroupAllowed("Level Manis", false)) ? rawSugarAddOns : [];
+  const paketDrinkAddOns =
+    isPaketItem && isGroupAllowed("Pilihan Minuman Paket", isPaketItem)
+      ? combinedPaketDrinkAddOns
+      : [];
 
-  // 6. Level Es (Minuman atau Paket - strictly Level Es)
-  const rawIceAddOns = activeAddOns.filter(
-    (a) => normalizeCat(a.category) === "Level Es"
-  );
-  const iceAddOns = (isPaketItem || isDrinkItem || isGroupAllowed("Level Es", false)) ? rawIceAddOns : [];
+  const sugarAddOns =
+    isPaketItem || isDrinkItem || isGroupAllowed("Level Manis", false)
+      ? activeAddOns.filter((a) => normalizeCat(a.category) === "Level Manis")
+      : [];
 
-  // 7. Ekstra Topping (Khusus Makanan - strictly Ekstra Topping)
-  const rawToppingAddOns = activeAddOns.filter(
-    (a) => normalizeCat(a.category) === "Ekstra Topping"
-  );
-  const toppingAddOns = isFoodItem && isGroupAllowed("Ekstra Topping", true) ? rawToppingAddOns : [];
+  const iceAddOns =
+    isPaketItem || isDrinkItem || isGroupAllowed("Level Es", false)
+      ? activeAddOns.filter((a) => normalizeCat(a.category) === "Level Es")
+      : [];
+
+  const toppingAddOns =
+    isFoodItem && isGroupAllowed("Ekstra Topping", true)
+      ? activeAddOns.filter(
+          (a) => normalizeCat(a.category) === "Ekstra Topping"
+        )
+      : [];
 
   const handleToggleAddOn = (
     addon: AddOn,
@@ -214,7 +248,10 @@ export default function AddOnPickerModal({
     });
   };
 
-  const addOnsTotal = selectedAddOns.reduce((sum, a) => sum + (a.price || 0), 0);
+  const addOnsTotal = selectedAddOns.reduce(
+    (sum, a) => sum + (a.price || 0),
+    0
+  );
   const currentTotal = Number(menuItem.price) + addOnsTotal;
 
   const renderAddOnGroup = (
@@ -227,14 +264,16 @@ export default function AddOnPickerModal({
     if (items.length === 0) return null;
     return (
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between border-b border-border pb-1.5">
+        <div className="flex items-center justify-between border-b border-border-warm pb-1.5">
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-[11px] font-black flex items-center justify-center">
+            <span className="w-5 h-5 rounded-full bg-brand-50 dark:bg-brand-500/20 text-brand-600 dark:text-brand-300 text-[11px] font-bold flex items-center justify-center tabular-nums">
               {stepNumber}
             </span>
-            <span className="text-xs font-black text-foreground">{title}</span>
+            <span className="font-heading text-xs font-bold text-ink-primary">
+              {title}
+            </span>
           </div>
-          <span className="text-[10px] text-muted-foreground font-semibold">
+          <span className="text-[10.5px] text-ink-muted font-medium">
             {subtitle}
           </span>
         </div>
@@ -249,27 +288,35 @@ export default function AddOnPickerModal({
                 onClick={() => handleToggleAddOn(addon, isSingleSelect, items)}
                 className={`p-3 rounded-2xl border transition-all flex items-center justify-between text-left cursor-pointer ${
                   isSelected
-                    ? "bg-primary/10 border-primary shadow-xs ring-2 ring-primary/40 font-bold"
-                    : "bg-background border-border hover:border-border/80 hover:bg-muted/40"
+                    ? "bg-brand-50 dark:bg-brand-500/15 border-brand-500 ring-1 ring-brand-500/30"
+                    : "bg-surface-card border-border-warm hover:bg-surface-muted/60"
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0 pr-1">
                   <div
-                    className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all shrink-0 ${
+                    className={`w-4.5 h-4.5 rounded-full flex items-center justify-center border transition-all shrink-0 ${
                       isSelected
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "border-muted-foreground/40 bg-background"
+                        ? "bg-brand-500 text-white border-brand-500"
+                        : "border-ink-muted/50 bg-surface-card"
                     }`}
                   >
-                    {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
                   </div>
-                  <span className="font-bold text-xs text-foreground truncate">
+                  <span className="font-semibold text-xs text-ink-primary truncate">
                     {addon.name}
                   </span>
                 </div>
 
-                <span className="text-xs font-extrabold font-mono text-primary shrink-0 ml-2">
-                  {addon.price > 0 ? `+Rp ${addon.price.toLocaleString("id-ID")}` : "Gratis"}
+                <span
+                  className={`text-xs font-bold tabular-nums shrink-0 ml-2 ${
+                    addon.price > 0
+                      ? "text-brand-600 dark:text-brand-400"
+                      : "text-forest-600 dark:text-forest-200"
+                  }`}
+                >
+                  {addon.price > 0
+                    ? `+Rp ${addon.price.toLocaleString("id-ID")}`
+                    : "Gratis"}
                 </span>
               </button>
             );
@@ -290,109 +337,119 @@ export default function AddOnPickerModal({
     iceAddOns.length > 0 ||
     toppingAddOns.length > 0;
 
-  // Reusable content rendered inside Drawer (Mobile) or Dialog (Desktop)
   const modalInnerContent = (
     <>
-      {/* Header */}
-      <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-800 to-green-700 text-white shrink-0">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div>
-              <h3 className="text-base sm:text-lg font-black tracking-tight text-white">
+      {/* Header — Espresso Ink */}
+      <div className="px-5 py-4 bg-[#181412] text-white shrink-0 border-b border-[#2A2420]">
+        <div className="flex items-center justify-between gap-3 pr-6">
+          <div className="flex items-center gap-3 min-w-0">
+            {menuItem.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={menuItem.imageUrl}
+                alt={menuItem.name}
+                className="w-11 h-11 rounded-xl object-cover shrink-0 border border-white/15"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-xl bg-brand-500/20 text-brand-300 flex items-center justify-center shrink-0 border border-brand-500/30">
+                <SlidersHorizontal className="w-5 h-5" strokeWidth={1.85} />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="font-heading text-base font-bold text-white truncate">
                 {menuItem.name}
               </h3>
-              <p className="text-xs text-emerald-100 font-mono font-bold">
-                Rp {Number(menuItem.price).toLocaleString("id-ID")} / porsi
+              <p className="text-xs text-[#C5BCB4] tabular-nums font-medium">
+                Harga dasar Rp {Number(menuItem.price).toLocaleString("id-ID")} / porsi
               </p>
             </div>
           </div>
-          <Badge className="bg-amber-500 text-slate-950 font-black text-xs px-2.5 py-0.5">
-            {isPaketItem ? "Paket Bundling" : isFoodItem ? "Pilihan Menu" : "Pilihan Minuman"}
-          </Badge>
+
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-brand-500/20 text-brand-200 border border-brand-500/30 shrink-0">
+            {isPaketItem
+              ? "Paket Bundling"
+              : isFoodItem
+              ? "Kustomisasi Menu"
+              : "Pilihan Minuman"}
+          </span>
         </div>
       </div>
 
-      {/* Add-Ons List Sections */}
-      <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 max-h-[56vh] sm:max-h-[60vh]">
+      {/* Add-Ons List */}
+      <div className="p-5 overflow-y-auto space-y-5 flex-1 max-h-[56vh] sm:max-h-[60vh] bg-surface-canvas/50">
         {hasAnyActiveAddOn ? (
           <>
             {nasiAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Pilihan Nasi",
-                "(Pilih 1)",
+                "Pilih 1",
                 nasiAddOns,
                 true
               )}
-
             {sambalAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Pilihan Sambal",
-                "(Pilih 1)",
+                "Pilih 1",
                 sambalAddOns,
                 true
               )}
-
             {pedasAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Level Pedas",
-                "(Pilih 1)",
+                "Pilih 1",
                 pedasAddOns,
                 true
               )}
-
             {paketDrinkAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Pilihan Minuman Paket",
-                "(Pilih 1)",
+                "Pilih 1",
                 paketDrinkAddOns,
                 true
               )}
-
             {sugarAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Level Manis",
-                "(Pilih 1)",
+                "Pilih 1",
                 sugarAddOns,
                 true
               )}
-
             {iceAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Level Es",
-                "(Pilih 1)",
+                "Pilih 1",
                 iceAddOns,
                 true
               )}
-
             {toppingAddOns.length > 0 &&
               renderAddOnGroup(
                 stepCounter++,
                 "Ekstra Topping",
-                "(Bisa pilih lebih dari satu)",
+                "Bisa pilih lebih dari 1",
                 toppingAddOns,
                 false
               )}
           </>
         ) : (
-          <div className="py-8 text-center text-muted-foreground text-xs font-bold">
-            Tidak ada pilihan tambahan aktif untuk menu ini.
+          <div className="py-10 text-center text-ink-muted text-xs font-medium bg-surface-card rounded-2xl border border-border-warm">
+            Tidak ada opsi varian tambahan aktif untuk menu ini.
           </div>
         )}
       </div>
 
-      {/* Footer Actions */}
-      <div className="p-4 bg-muted/40 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+      {/* Footer */}
+      <div className="px-5 py-4 bg-surface-card border-t border-border-warm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
         <div>
-          <span className="text-[10px] text-muted-foreground font-semibold block uppercase tracking-wider">
-            Total Harga
+          <span className="text-[10.5px] text-ink-muted font-medium block">
+            Subtotal Item
           </span>
-          <span className="text-lg font-black text-primary font-mono">
+          <span className="font-heading text-lg font-extrabold text-brand-600 dark:text-brand-400 tabular-nums">
             Rp {currentTotal.toLocaleString("id-ID")}
           </span>
         </div>
@@ -405,9 +462,9 @@ export default function AddOnPickerModal({
               onDirectAdd(menuItem);
               onClose();
             }}
-            className="text-xs font-bold rounded-xl cursor-pointer"
+            className="h-10 text-xs font-semibold rounded-xl border-border-warm text-ink-secondary hover:text-ink-primary cursor-pointer"
           >
-            Lewati Pilihan
+            Tanpa Varian
           </Button>
           <Button
             type="button"
@@ -415,16 +472,15 @@ export default function AddOnPickerModal({
               onConfirm(menuItem, selectedAddOns);
               onClose();
             }}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs px-5 rounded-xl cursor-pointer shadow-md"
+            className="h-10 px-5 bg-brand-500 hover:bg-brand-600 text-white font-bold text-xs rounded-xl cursor-pointer shadow-[0_6px_16px_rgba(200,67,27,0.28)]"
           >
-            Simpan ke Keranjang
+            Tambahkan ke Struk
           </Button>
         </div>
       </div>
     </>
   );
 
-  // Responsive Dual-Mode: Sheet (Mobile Drawer) vs Dialog (Windows Desktop)
   if (isMobile) {
     return (
       <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -432,10 +488,9 @@ export default function AddOnPickerModal({
           side="bottom"
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
-          className="h-[88vh] max-h-[88vh] p-0 flex flex-col bg-card border-border shadow-2xl rounded-t-3xl overflow-hidden"
+          className="h-[88vh] max-h-[88vh] p-0 flex flex-col bg-surface-card border-border-warm shadow-ambient-lg rounded-t-3xl overflow-hidden"
         >
-          {/* Visual Drag Handle for Mobile */}
-          <div className="w-12 h-1.5 bg-muted-foreground/30 rounded-full mx-auto my-2 shrink-0" />
+          <div className="w-12 h-1.5 bg-border-warm rounded-full mx-auto my-2 shrink-0" />
           <SheetHeader className="sr-only">
             <SheetTitle>{menuItem.name} - Pilihan Tambahan</SheetTitle>
           </SheetHeader>
@@ -450,7 +505,7 @@ export default function AddOnPickerModal({
       <DialogContent
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
-        className="w-[94vw] sm:max-w-xl max-h-[90vh] p-0 overflow-hidden bg-card border-border shadow-2xl rounded-3xl flex flex-col"
+        className="w-[94vw] sm:max-w-xl max-h-[90vh] p-0 overflow-hidden bg-surface-card border-border-warm shadow-ambient-lg rounded-3xl flex flex-col"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{menuItem.name} - Pilihan Tambahan</DialogTitle>

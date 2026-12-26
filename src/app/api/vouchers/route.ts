@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -68,26 +68,25 @@ const INITIAL_VOUCHERS = [
 
 export async function GET() {
   try {
-    const prismaClient = prisma as any;
-    if (!prismaClient || !prismaClient.voucher) {
+    if (!prisma?.voucher) {
       return jsonWithCors(INITIAL_VOUCHERS);
     }
 
-    let vouchers = await prismaClient.voucher.findMany({
+    let vouchers = await prisma.voucher.findMany({
       orderBy: { createdAt: "desc" },
     });
 
     // Seed default vouchers if table is empty
     if (vouchers.length === 0) {
       for (const v of INITIAL_VOUCHERS) {
-        await prismaClient.voucher.create({ data: v }).catch(() => {});
+        await prisma.voucher.create({ data: v }).catch(() => {});
       }
-      vouchers = await prismaClient.voucher.findMany({
+      vouchers = await prisma.voucher.findMany({
         orderBy: { createdAt: "desc" },
       });
     }
 
-    const normalized = vouchers.map((v: any) => {
+    const normalized = vouchers.map((v) => {
       const dt = String(v.discountType || "").toLowerCase();
       const type = dt.includes("fixed") ? "fixed" : "percent";
       return {
@@ -105,8 +104,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const prismaClient = prisma as any;
-    if (!prismaClient || !prismaClient.voucher) {
+    if (!prisma?.voucher) {
       return jsonWithCors({ message: "Mock voucher created" });
     }
     const body = await request.json();
@@ -119,7 +117,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const newVoucher = await prismaClient.voucher.create({
+    const newVoucher = await prisma.voucher.create({
       data: {
         id: `vch-${Date.now()}`,
         code,
@@ -135,7 +133,7 @@ export async function POST(request: Request) {
     });
 
     return jsonWithCors(newVoucher, 201);
-  } catch (error: any) {
+  } catch (error: unknown) {
     return jsonWithCors(
       { error: "Gagal membuat voucher (kode mungkin sudah ada).", details: String(error) },
       500
@@ -145,8 +143,7 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const prismaClient = prisma as any;
-    if (!prismaClient || !prismaClient.voucher) {
+    if (!prisma?.voucher) {
       return jsonWithCors({ message: "Mock voucher updated" });
     }
     const body = await request.json();
@@ -154,7 +151,7 @@ export async function PUT(request: Request) {
       return jsonWithCors({ error: "ID Voucher wajib diisi." }, 400);
     }
 
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (body.code !== undefined) updateData.code = String(body.code).trim().toUpperCase();
     if (body.title !== undefined) updateData.title = body.title;
     if (body.description !== undefined) updateData.description = body.description;
@@ -165,7 +162,7 @@ export async function PUT(request: Request) {
     if (body.validUntil !== undefined) updateData.validUntil = body.validUntil;
     if (body.isActive !== undefined) updateData.isActive = body.isActive;
 
-    const updated = await prismaClient.voucher.update({
+    const updated = await prisma.voucher.update({
       where: { id: body.id },
       data: updateData,
     });
@@ -181,8 +178,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const prismaClient = prisma as any;
-    if (!prismaClient || !prismaClient.voucher) {
+    if (!prisma?.voucher) {
       return jsonWithCors({ message: "Mock voucher deleted" });
     }
     const { searchParams } = new URL(request.url);
@@ -192,7 +188,7 @@ export async function DELETE(request: Request) {
       return jsonWithCors({ error: "ID Voucher wajib diberikan." }, 400);
     }
 
-    await prismaClient.voucher.delete({ where: { id } });
+    await prisma.voucher.delete({ where: { id } });
     return jsonWithCors({ success: true });
   } catch (error) {
     return jsonWithCors(

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
         },
         task_data: {
           task_locations: body.taskLocations || [1, 2, 3],
-          task_ids: body.taskIds || (stops ? stops.map((s: any) => s.orderNumber || s.id) : ["ORD-001", "ORD-002", "ORD-003"]),
+          task_ids: body.taskIds || (stops ? stops.map((s: { orderNumber?: string; id?: string }) => s.orderNumber || s.id) : ["ORD-001", "ORD-002", "ORD-003"]),
           demand: (body.taskLocations || [1, 2, 3]).map(() => [1, 1]),
           task_time_windows: (body.taskLocations || [1, 2, 3]).map(() => [0, 60]),
           service_times: (body.taskLocations || [1, 2, 3]).map(() => 5), // 5 mins per drop-off

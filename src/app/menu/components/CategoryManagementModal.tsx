@@ -9,17 +9,21 @@ import {
   deleteCategoryOptimistic,
   subscribePOSSync,
 } from "@/lib/data-service";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { getCategoryIcon } from "@/lib/category-icons";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Layers, Plus, Edit2, Trash2, Check, X, Sparkles, FolderPlus, Utensils } from "lucide-react";
+import { Layers, Plus, Edit2, Trash2, Check, X } from "lucide-react";
+import { toast } from "sonner";
 
 interface CategoryManagementModalProps {
   isOpen: boolean;
   onClose: () => void;
   menuItems: MenuItem[];
-  onCategoriesChange?: (newCategories: string[], updatedItems?: MenuItem[]) => void;
+  onCategoriesChange?: (
+    newCategories: string[],
+    updatedItems?: MenuItem[]
+  ) => void;
 }
 
 export default function CategoryManagementModal({
@@ -28,7 +32,7 @@ export default function CategoryManagementModal({
   menuItems,
   onCategoriesChange,
 }: CategoryManagementModalProps) {
-  const [categories, setCategories] = useState<string[]>(() => getStoredCategories());
+  const [categories, setCategories] = useState<string[]>([]);
   const [newCatName, setNewCatName] = useState("");
   const [editingCatIndex, setEditingCatIndex] = useState<number | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -39,11 +43,13 @@ export default function CategoryManagementModal({
   };
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const id = requestAnimationFrame(() => {
       refreshCategories();
       setEditingCatIndex(null);
       setNewCatName("");
-    }
+    });
+    return () => cancelAnimationFrame(id);
   }, [isOpen]);
 
   useEffect(() => {
@@ -63,7 +69,7 @@ export default function CategoryManagementModal({
     if (!trimmed) return;
 
     if (categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
-      alert(`Wadah kategori "${trimmed}" sudah ada!`);
+      toast.warning(`Kategori "${trimmed}" sudah ada`);
       return;
     }
 
@@ -73,6 +79,7 @@ export default function CategoryManagementModal({
     setNewCatName("");
     setIsProcessing(false);
     if (onCategoriesChange) onCategoriesChange(updated);
+    toast.success(`Kategori "${trimmed}" ditambahkan`);
   };
 
   const handleStartEdit = (index: number, cat: string) => {
@@ -93,42 +100,53 @@ export default function CategoryManagementModal({
     setEditingCatIndex(null);
     setIsProcessing(false);
     if (onCategoriesChange) onCategoriesChange(result.categories, result.items);
+    toast.success(`Kategori diubah menjadi "${trimmed}"`);
   };
 
-  const handleDeleteCategory = async (catToDelete: string) => {
+  const handleDeleteCategory = (catToDelete: string) => {
     const count = menuItems.filter((m) => m.category === catToDelete).length;
-    const confirmMsg =
-      count > 0
-        ? `Wadah "${catToDelete}" memiliki ${count} menu aktif. Jika dihapus, menu-menu ini akan otomatis dipindahkan ke wadah "Menu Alacarte". Lanjutkan hapus?`
-        : `Apakah Anda yakin ingin menghapus wadah kategori "${catToDelete}"?`;
-
-    if (!confirm(confirmMsg)) return;
-
-    setIsProcessing(true);
-    const result = await deleteCategoryOptimistic(catToDelete, "Menu Alacarte", menuItems);
-    setCategories(result.categories);
-    setIsProcessing(false);
-    if (onCategoriesChange) onCategoriesChange(result.categories, result.items);
+    toast(`Hapus kategori "${catToDelete}"?`, {
+      description:
+        count > 0
+          ? `${count} menu di dalamnya akan dipindahkan ke "Menu Alacarte".`
+          : "Kategori ini akan dihapus dari daftar wadah.",
+      action: {
+        label: "Hapus",
+        onClick: async () => {
+          setIsProcessing(true);
+          const result = await deleteCategoryOptimistic(
+            catToDelete,
+            "Menu Alacarte",
+            menuItems
+          );
+          setCategories(result.categories);
+          setIsProcessing(false);
+          if (onCategoriesChange)
+            onCategoriesChange(result.categories, result.items);
+          toast.success(`Kategori "${catToDelete}" dihapus`);
+        },
+      },
+    });
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="w-[96vw] sm:w-[92vw] md:max-w-2xl lg:max-w-3xl p-0 overflow-hidden bg-card border-border shadow-2xl rounded-3xl"
+        className="w-[96vw] sm:w-[92vw] md:max-w-2xl p-0 overflow-hidden bg-surface-card border border-border-warm shadow-ambient-lg rounded-3xl"
       >
-        {/* Header Banner */}
-        <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-green-800 text-white p-4 sm:p-5 flex items-center justify-between border-b border-emerald-600/30">
+        {/* Header */}
+        <div className="bg-[#181412] text-white px-5 py-4 flex items-center justify-between border-b border-[#2A2420]">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-white/20 backdrop-blur-xs text-white shadow-inner">
-              <Layers className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5" strokeWidth={1.85} />
             </div>
             <div>
-              <DialogTitle className="text-base sm:text-lg font-black tracking-tight text-white">
-                Kelola Wadah Kategori Menu
+              <DialogTitle className="font-heading text-base font-bold text-white">
+                Kelola Wadah Kategori
               </DialogTitle>
-              <p className="text-xs text-emerald-100 font-medium">
-                Atur nama wadah, tambah kategori baru, atau ganti nama secara fleksibel.
+              <p className="text-xs text-[#B6ADA5]">
+                Tambah, ubah nama, atau rapikan pengelompokan katalog menu
               </p>
             </div>
           </div>
@@ -136,17 +154,19 @@ export default function CategoryManagementModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors text-sm font-bold cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" strokeWidth={2} />
           </button>
         </div>
 
-        <div className="p-4 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-          {/* Add Category Input Form Card */}
-          <form onSubmit={handleAddCategory} className="bg-muted/40 p-4 rounded-2xl border border-border space-y-2.5 shadow-2xs">
-            <label className="block text-xs font-bold text-foreground">
-              Tambah Wadah Kategori Baru
+        <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto bg-surface-canvas/40">
+          <form
+            onSubmit={handleAddCategory}
+            className="bg-surface-card p-4 rounded-2xl border border-border-warm space-y-2.5"
+          >
+            <label className="block text-xs font-semibold text-ink-primary">
+              Tambah Kategori Baru
             </label>
             <div className="flex gap-2">
               <Input
@@ -154,30 +174,26 @@ export default function CategoryManagementModal({
                 placeholder="Contoh: Menu Bebek Presto, Aneka Sambal..."
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
-                className="h-10 text-xs sm:text-sm bg-background font-bold rounded-xl"
+                className="h-9.5 text-xs bg-surface-canvas border-border-warm font-medium rounded-xl"
               />
               <Button
                 type="submit"
                 disabled={!newCatName.trim() || isProcessing}
-                className="h-10 px-4 bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold text-xs shrink-0 cursor-pointer rounded-xl shadow-sm gap-1.5"
+                className="h-9.5 px-4 bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs shrink-0 cursor-pointer rounded-xl gap-1.5"
               >
-                <Plus className="w-4 h-4 stroke-[3]" />
+                <Plus className="w-4 h-4" strokeWidth={2.2} />
                 <span>Tambah</span>
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Wadah baru akan langsung muncul pada filter Kasir POS, Kelola Menu, &amp; Menu Digital.
-            </p>
           </form>
 
-          {/* List of Existing Categories */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs sm:text-sm font-extrabold text-foreground">
-                Daftar Wadah Aktif ({categories.length})
+              <span className="font-heading text-xs font-bold text-ink-primary tabular-nums">
+                Daftar Kategori Aktif ({categories.length})
               </span>
-              <span className="text-xs text-muted-foreground">
-                Klik ikon ✏️ untuk ganti nama
+              <span className="text-[11px] text-ink-muted">
+                Klik ikon edit untuk mengubah nama
               </span>
             </div>
 
@@ -185,11 +201,12 @@ export default function CategoryManagementModal({
               {categories.map((cat, index) => {
                 const count = menuItems.filter((m) => m.category === cat).length;
                 const isEditing = editingCatIndex === index;
+                const Icon = getCategoryIcon(cat);
 
                 return (
                   <div
                     key={cat + index}
-                    className="p-3 bg-card hover:bg-muted/30 border border-border rounded-2xl flex items-center justify-between gap-3 transition-all shadow-xs"
+                    className="p-3 bg-surface-card border border-border-warm rounded-2xl flex items-center justify-between gap-3 transition-colors hover:border-brand-200"
                   >
                     {isEditing ? (
                       <div className="flex items-center gap-2 flex-1">
@@ -202,37 +219,37 @@ export default function CategoryManagementModal({
                             if (e.key === "Escape") setEditingCatIndex(null);
                           }}
                           autoFocus
-                          className="h-9 text-xs sm:text-sm font-bold bg-background rounded-xl"
+                          className="h-9 text-xs font-semibold bg-surface-canvas border-border-warm rounded-xl"
                         />
                         <Button
                           size="icon"
                           variant="ghost"
                           onClick={() => handleSaveRename(cat)}
-                          className="h-9 w-9 text-emerald-600 hover:bg-emerald-500/10 cursor-pointer shrink-0 rounded-xl"
-                          title="Simpan Nama Baru"
+                          className="h-9 w-9 text-forest-600 hover:bg-forest-50 cursor-pointer shrink-0 rounded-xl"
                         >
-                          <Check className="w-4 h-4 stroke-[3]" />
+                          <Check className="w-4 h-4" strokeWidth={2.2} />
                         </Button>
                         <Button
                           size="icon"
                           variant="ghost"
                           onClick={() => setEditingCatIndex(null)}
-                          className="h-9 w-9 text-rose-500 hover:bg-rose-500/10 cursor-pointer shrink-0 rounded-xl"
-                          title="Batal"
+                          className="h-9 w-9 text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 rounded-xl"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-4 h-4" strokeWidth={2} />
                         </Button>
                       </div>
                     ) : (
                       <>
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                          <span className="text-xs sm:text-sm font-bold text-foreground truncate">
+                          <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-500 flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" strokeWidth={1.85} />
+                          </div>
+                          <span className="text-xs sm:text-sm font-semibold text-ink-primary truncate">
                             {cat}
                           </span>
-                          <Badge variant="secondary" className="font-mono text-xs font-bold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-surface-muted text-ink-secondary tabular-nums shrink-0">
                             {count} menu
-                          </Badge>
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
@@ -240,19 +257,19 @@ export default function CategoryManagementModal({
                             size="icon"
                             variant="ghost"
                             onClick={() => handleStartEdit(index, cat)}
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer rounded-lg"
-                            title="Ganti Nama Wadah Ini"
+                            className="h-8 w-8 text-ink-muted hover:text-ink-primary hover:bg-surface-muted cursor-pointer rounded-xl"
+                            title="Ganti nama"
                           >
-                            <Edit2 className="w-4 h-4" />
+                            <Edit2 className="w-3.5 h-3.5" strokeWidth={1.85} />
                           </Button>
                           <Button
                             size="icon"
                             variant="ghost"
                             onClick={() => handleDeleteCategory(cat)}
-                            className="h-8 w-8 text-rose-500 hover:bg-rose-500/10 cursor-pointer rounded-lg"
-                            title="Hapus Wadah"
+                            className="h-8 w-8 text-ink-muted hover:text-rose-600 hover:bg-rose-50 cursor-pointer rounded-xl"
+                            title="Hapus kategori"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
                           </Button>
                         </div>
                       </>
@@ -264,12 +281,11 @@ export default function CategoryManagementModal({
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="p-4 bg-muted/30 border-t border-border flex justify-end">
+        <div className="px-5 py-3.5 bg-surface-card border-t border-border-warm flex justify-end">
           <Button
             type="button"
             onClick={onClose}
-            className="h-10 px-6 font-bold text-xs rounded-xl cursor-pointer"
+            className="h-9.5 px-6 font-semibold text-xs rounded-xl bg-[#181412] hover:bg-[#2E2723] text-white dark:bg-brand-500 cursor-pointer"
           >
             Selesai
           </Button>

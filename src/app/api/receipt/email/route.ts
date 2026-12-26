@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -39,7 +39,6 @@ export async function POST(request: Request) {
       discountAmount = 0,
       total = 0,
       paymentMethod = "QRIS",
-      paymentStatus = "PAID",
       createdAt = new Date().toISOString(),
     } = body;
 
@@ -58,7 +57,7 @@ export async function POST(request: Request) {
 
     const itemsHtml = items
       .map(
-        (item: any) => `
+        (item: { nameSnapshot?: string; name?: string; qty?: number; priceSnapshot?: number; price?: number }) => `
         <tr>
           <td style="padding: 8px 0; border-bottom: 1px dashed #e2e8f0; font-size: 14px; color: #1e293b;">
             <strong>${item.nameSnapshot || item.name || "Menu"}</strong> x${item.qty || 1}

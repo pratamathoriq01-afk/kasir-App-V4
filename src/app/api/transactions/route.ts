@@ -6,7 +6,7 @@ import { INITIAL_TRANSACTIONS } from "@/lib/mock-data";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -29,7 +29,35 @@ export async function OPTIONS() {
   });
 }
 
-function triggerAutoReceiptEmail(trxData: any, items: any[]) {
+interface TransactionRecordLike {
+  id?: string;
+  orderNumber?: string | null;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  tableNumber?: string | null;
+  orderNotes?: string | null;
+  orderStatus?: string | null;
+  [key: string]: unknown;
+}
+
+interface RawOrderItemInput {
+  id?: string;
+  menuItemId?: string | null;
+  nameSnapshot?: string;
+  name?: string;
+  title?: string;
+  priceSnapshot?: number | string;
+  price?: number | string;
+  hppSnapshot?: number | string;
+  hpp?: number | string;
+  qty?: number | string;
+  quantity?: number | string;
+  addOnsSnapshot?: string | null;
+  selectedAddOns?: unknown[];
+  addOns?: unknown[];
+}
+
+function triggerAutoReceiptEmail(trxData: TransactionRecordLike, items: unknown[]) {
   if (!trxData?.customerEmail) return;
   // Non-blocking background call
   try {
@@ -77,10 +105,9 @@ export async function GET(request: Request) {
     }
 
     // 2. Prisma Fallback
-    const prismaClient = prisma as any;
-    if (prismaClient && prismaClient.transaction) {
+    if (prisma?.transaction) {
       if (searchKey) {
-        const single = await prismaClient.transaction.findFirst({
+        const single = await prisma.transaction.findFirst({
           where: {
             OR: [
               { id: searchKey },
@@ -91,15 +118,17 @@ export async function GET(request: Request) {
           include: { items: true },
         });
         if (single) {
-          return jsonWithCors(normalizeTransaction(single));
+          return jsonWithCors(normalizeTransaction(single as unknown as TransactionRecordLike));
         }
       } else {
-        const transactions = await prismaClient.transaction.findMany({
+        const transactions = await prisma.transaction.findMany({
           include: { items: true },
           orderBy: { createdAt: "desc" },
         });
         if (Array.isArray(transactions) && transactions.length > 0) {
-          return jsonWithCors(transactions.map(normalizeTransaction));
+          return jsonWithCors(
+            transactions.map((t) => normalizeTransaction(t as unknown as TransactionRecordLike))
+          );
         }
       }
     }
@@ -111,7 +140,7 @@ export async function GET(request: Request) {
   }
 }
 
-function normalizeTransaction(t: any) {
+function normalizeTransaction(t: TransactionRecordLike) {
   const isOnlineDigitalOrder =
     (t.orderNumber && String(t.orderNumber).startsWith("KDN-")) ||
     Boolean(t.customerEmail) ||
@@ -186,8 +215,8 @@ export async function POST(request: Request) {
     };
 
     // Raw items mapper with full addOnsSnapshot support (Level Es, Manis, Pedas, Topping)
-    const rawItems: any[] = body.items || [];
-    const itemsPayload = rawItems.map((item: any) => {
+    const rawItems: RawOrderItemInput[] = Array.isArray(body.items) ? body.items : [];
+    const itemsPayload = rawItems.map((item) => {
       let addOnsSnapshot: string | null = null;
       if (typeof item.addOnsSnapshot === "string" && item.addOnsSnapshot.trim()) {
         addOnsSnapshot = item.addOnsSnapshot;
@@ -231,13 +260,15 @@ export async function POST(request: Request) {
     }
 
     // 2. Prisma Fallback
-    const prismaClient = prisma as any;
-    if (prismaClient && prismaClient.transaction) {
-      const newTrx = await prismaClient.transaction.create({
+    if (prisma?.transaction) {
+      const newTrx = await prisma.transaction.create({
         data: {
           ...trxPayload,
           items: {
-            create: itemsPayload.map(({ transactionId, ...rest }) => rest),
+            create: itemsPayload.map(({ transactionId: _unusedId, ...rest }) => {
+              void _unusedId;
+              return rest;
+            }),
           },
         },
         include: { items: true },
@@ -285,9 +316,8 @@ export async function PUT(request: Request) {
     }
 
     // 2. Prisma Fallback
-    const prismaClient = prisma as any;
-    if (prismaClient && prismaClient.transaction) {
-      const existing = await prismaClient.transaction.findFirst({
+    if (prisma?.transaction) {
+      const existing = await prisma.transaction.findFirst({
         where: {
           OR: [
             { id: searchKey },
@@ -298,7 +328,7 @@ export async function PUT(request: Request) {
       });
 
       if (existing) {
-        const updated = await prismaClient.transaction.update({
+        const updated = await prisma.transaction.update({
           where: { id: existing.id },
           data: {
             orderStatus: newStatus,

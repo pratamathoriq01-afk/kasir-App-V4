@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function jsonWithCors(data: any, status = 200) {
+function jsonWithCors(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -60,9 +60,8 @@ export async function GET() {
     }
 
     // 2. Try Prisma fallback
-    const prismaClient = prisma as any;
-    if (prismaClient && prismaClient.storeSettings) {
-      const settings = await prismaClient.storeSettings.findUnique({
+    if (prisma?.storeSettings) {
+      const settings = await prisma.storeSettings.findUnique({
         where: { id: "default" },
       });
       if (settings) {
@@ -109,9 +108,8 @@ export async function PUT(request: Request) {
 
     // 2. Update Prisma if available
     try {
-      const prismaClient = prisma as any;
-      if (prismaClient && prismaClient.storeSettings) {
-        await prismaClient.storeSettings.upsert({
+      if (prisma?.storeSettings) {
+        await prisma.storeSettings.upsert({
           where: { id: "default" },
           update: updatePayload,
           create: updatePayload,

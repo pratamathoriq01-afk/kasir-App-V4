@@ -1,14 +1,29 @@
 "use client";
 
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 import { Transaction } from "@/types";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Bell, Printer, CheckCircle2, Clock, Utensils, RefreshCw, ShoppingBag, ArrowRight, Check, Sparkles, AlertCircle } from "lucide-react";
-
+import {
+  Bell,
+  CheckCircle2,
+  Clock,
+  UtensilsCrossed,
+  RefreshCw,
+  ShoppingBag,
+  ArrowRight,
+  Check,
+  ChefHat,
+  ReceiptText,
+} from "lucide-react";
 import { printerManager } from "@/lib/printer/printer-manager";
+import { toast } from "sonner";
 
 interface IncomingOrdersDrawerProps {
   isOpen: boolean;
@@ -16,7 +31,10 @@ interface IncomingOrdersDrawerProps {
   onClose: () => void;
   onRefresh: () => void;
   onPrintReceipt: (trx: Transaction) => void;
-  onUpdateStatus: (trxId: string, status: "IN_PROCESSED" | "ORDER_FINISH" | "CANCELLED") => void;
+  onUpdateStatus: (
+    trxId: string,
+    status: "IN_PROCESSED" | "ORDER_FINISH" | "CANCELLED"
+  ) => void;
 }
 
 export default function IncomingOrdersDrawer({
@@ -27,34 +45,33 @@ export default function IncomingOrdersDrawer({
   onPrintReceipt,
   onUpdateStatus,
 }: IncomingOrdersDrawerProps) {
-  const [activeTab, setActiveTab] = useState<"NEW_ORDER" | "IN_PROCESSED" | "ORDER_FINISH">("NEW_ORDER");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<
+    "NEW_ORDER" | "IN_PROCESSED" | "ORDER_FINISH"
+  >("NEW_ORDER");
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [printingId, setPrintingId] = useState<string | null>(null);
 
-  const showNotificationToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
-  };
-
-  const handleDirectPrint = async (trx: Transaction, mode: "customer" | "kitchen") => {
+  const handleDirectPrint = async (
+    trx: Transaction,
+    mode: "customer" | "kitchen"
+  ) => {
     const id = trx.id || trx.orderNumber;
     setPrintingId(`${id}-${mode}`);
 
-    // Instant connection check (<1ms) to eliminate freeze/delay if printer is offline
     const isConnected = printerManager.isConnected();
     if (!isConnected) {
-      showNotificationToast("⚠️ Printer thermal offline. Membuka nota...");
+      toast.warning("Printer thermal offline. Membuka pratinjau nota.");
       onPrintReceipt(trx);
       setPrintingId(null);
       return;
     }
 
-    showNotificationToast(`🖨️ Mencetak ${mode === "kitchen" ? "Nota Dapur" : "Struk"} #${trx.orderNumber}...`);
+    const label = mode === "kitchen" ? "Nota Dapur" : "Struk Pelanggan";
+    toast.info(`Mencetak ${label} #${trx.orderNumber}...`);
     try {
       const success = await printerManager.print(trx, mode);
       if (success) {
-        showNotificationToast(`✅ Nota #${trx.orderNumber} berhasil dicetak!`);
+        toast.success(`${label} #${trx.orderNumber} berhasil dicetak`);
       } else {
         onPrintReceipt(trx);
       }
@@ -66,12 +83,14 @@ export default function IncomingOrdersDrawer({
     }
   };
 
-  // Strict 3-Stage Order Pipeline:
-  // 1. Digital orders strictly start at NEW_ORDER until cashier explicitly accepts them
+  // Preserve strict 3-stage pipeline compatible with Menu Digital V2 DB schema
   const newOrders = orders.filter((o) => {
     const isDigitalUnconfirmed =
       o.orderNotes !== "KASIR_CONFIRMED" &&
-      ((o.orderNumber && String(o.orderNumber).startsWith("KDN-")) || Boolean(o.customerEmail) || Boolean(o.customerPhone) || Boolean(o.tableNumber));
+      ((o.orderNumber && String(o.orderNumber).startsWith("KDN-")) ||
+        Boolean(o.customerEmail) ||
+        Boolean(o.customerPhone) ||
+        Boolean(o.tableNumber));
 
     return (
       isDigitalUnconfirmed ||
@@ -84,7 +103,10 @@ export default function IncomingOrdersDrawer({
   const inProcessedOrders = orders.filter((o) => {
     return (
       !newOrders.includes(o) &&
-      (o.orderStatus === "IN_PROCESSED" || o.orderStatus === "PROCESSED" || o.orderStatus === "COOKING" || o.orderStatus === "ORDER_ACCEPTED")
+      (o.orderStatus === "IN_PROCESSED" ||
+        o.orderStatus === "PROCESSED" ||
+        o.orderStatus === "COOKING" ||
+        o.orderStatus === "ORDER_ACCEPTED")
     );
   });
 
@@ -92,7 +114,10 @@ export default function IncomingOrdersDrawer({
     return (
       !newOrders.includes(o) &&
       !inProcessedOrders.includes(o) &&
-      (o.orderStatus === "ORDER_FINISH" || o.orderStatus === "COMPLETED" || o.orderStatus === "DONE" || o.orderStatus === "PAID")
+      (o.orderStatus === "ORDER_FINISH" ||
+        o.orderStatus === "COMPLETED" ||
+        o.orderStatus === "DONE" ||
+        o.orderStatus === "PAID")
     );
   });
 
@@ -103,294 +128,345 @@ export default function IncomingOrdersDrawer({
       ? inProcessedOrders
       : finishedOrders;
 
-  const handleActionClick = (trx: Transaction, targetStatus: "IN_PROCESSED" | "ORDER_FINISH") => {
+  const handleActionClick = (
+    trx: Transaction,
+    targetStatus: "IN_PROCESSED" | "ORDER_FINISH"
+  ) => {
     const id = trx.id || trx.orderNumber;
     setProcessingId(id);
     setTimeout(() => {
       onUpdateStatus(id, targetStatus);
       setProcessingId(null);
       if (targetStatus === "IN_PROCESSED") {
-        showNotificationToast(`🔥 Pesanan ${trx.orderNumber} diterima & diteruskan ke Dapur!`);
+        toast.success(`Pesanan ${trx.orderNumber} diteruskan ke dapur`);
         setActiveTab("IN_PROCESSED");
       } else if (targetStatus === "ORDER_FINISH") {
-        showNotificationToast(`✅ Pesanan ${trx.orderNumber} selesai & masuk ke Riwayat Nota!`);
+        toast.success(`Pesanan ${trx.orderNumber} selesai & masuk riwayat`);
       }
-    }, 250);
+    }, 200);
   };
 
+  const tabs = [
+    { key: "NEW_ORDER" as const, label: "Baru", count: newOrders.length },
+    {
+      key: "IN_PROCESSED" as const,
+      label: "Diproses",
+      count: inProcessedOrders.length,
+    },
+    {
+      key: "ORDER_FINISH" as const,
+      label: "Selesai",
+      count: finishedOrders.length,
+    },
+  ];
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full sm:max-w-md p-0 bg-card text-card-foreground border-border flex flex-col h-full">
-        {/* Toast Notifikasi Status Update */}
-        {toastMessage && (
-          <div className="absolute top-4 left-4 right-4 z-50 bg-emerald-600 text-white font-bold text-xs p-3.5 rounded-2xl shadow-xl border border-emerald-400 flex items-center justify-between animate-in slide-in-from-top duration-300">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-emerald-200 animate-spin" />
-              <span>{toastMessage}</span>
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-[440px] p-0 bg-surface-canvas text-ink-primary border-l border-border-warm flex flex-col h-full"
+      >
+        {/* Header — Espresso Ink */}
+        <SheetHeader className="px-5 py-4 bg-[#181412] text-white flex flex-row items-center justify-between space-y-0 shrink-0 border-b border-[#2A2420]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Bell className="w-5 h-5" strokeWidth={1.85} />
             </div>
-            <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-          </div>
-        )}
-
-        {/* Drawer Header */}
-        <SheetHeader className="p-4 bg-slate-900 text-white flex flex-row items-center justify-between space-y-0 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500 text-slate-950 rounded-2xl shadow-md">
-              <Bell className="w-5 h-5" />
-            </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <Badge variant="outline" className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 border-amber-500/40 bg-amber-500/20">
-                  Real-time DB Sync
-                </Badge>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#A7D0BC]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-forest-500 animate-pulse" />
+                  Live Sync Menu Digital
+                </span>
               </div>
-              <SheetTitle className="text-sm sm:text-base font-black text-white mt-0.5 tracking-tight truncate">
-                Wadah Pesanan Masuk ({orders.length})
+              <SheetTitle className="font-heading text-base font-bold text-white mt-0.5 truncate tabular-nums">
+                Antrean Pesanan ({orders.length})
               </SheetTitle>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onRefresh}
-              className="text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl cursor-pointer"
-              title="Refresh Data Supabase"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </Button>
-          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              onRefresh();
+              toast.info("Menyegarkan antrean pesanan...");
+            }}
+            className="text-[#B6ADA5] hover:text-white hover:bg-white/10 rounded-xl cursor-pointer mr-6"
+            title="Segarkan Data Supabase"
+          >
+            <RefreshCw className="w-4 h-4" strokeWidth={1.85} />
+          </Button>
         </SheetHeader>
 
-        {/* Clean 3-Tab Bar (1. Baru | 2. Diproses | 3. Selesai) */}
-        <div className="p-2 sm:p-3 bg-muted/50 border-b border-border grid grid-cols-3 gap-1.5 sm:gap-2 shrink-0 text-[10px] sm:text-xs">
-          <Button
-            type="button"
-            variant={activeTab === "NEW_ORDER" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("NEW_ORDER")}
-            className="font-black text-xs h-9 justify-between cursor-pointer"
-          >
-            <span className="truncate">1. Baru</span>
-            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
-              {newOrders.length}
-            </Badge>
-          </Button>
-
-          <Button
-            type="button"
-            variant={activeTab === "IN_PROCESSED" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("IN_PROCESSED")}
-            className="font-black text-xs h-9 justify-between cursor-pointer"
-          >
-            <span className="truncate">2. Diproses</span>
-            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
-              {inProcessedOrders.length}
-            </Badge>
-          </Button>
-
-          <Button
-            type="button"
-            variant={activeTab === "ORDER_FINISH" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("ORDER_FINISH")}
-            className="font-black text-xs h-9 justify-between cursor-pointer"
-          >
-            <span className="truncate">3. Selesai</span>
-            <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
-              {finishedOrders.length}
-            </Badge>
-          </Button>
+        {/* 3-Stage Segmented Tabs */}
+        <div className="p-3 bg-surface-card border-b border-border-warm shrink-0">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-surface-muted rounded-xl border border-border-warm">
+            {tabs.map((tab) => {
+              const isSelected = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`relative h-9 px-2 rounded-[10px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    isSelected
+                      ? "text-white"
+                      : "text-ink-secondary hover:text-ink-primary"
+                  }`}
+                >
+                  {isSelected && (
+                    <motion.span
+                      layoutId="orders-drawer-tab"
+                      transition={{
+                        type: "spring",
+                        stiffness: 450,
+                        damping: 35,
+                      }}
+                      className="absolute inset-0 rounded-[10px] bg-[#181412] dark:bg-brand-500 shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                  <span
+                    className={`relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                      isSelected
+                        ? "bg-white/20 text-white"
+                        : tab.key === "NEW_ORDER" && tab.count > 0
+                        ? "bg-brand-500 text-white"
+                        : "bg-surface-card text-ink-secondary"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Orders List Container */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-muted/20">
+        {/* Orders List */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {filteredOrders.length === 0 ? (
-            <div className="text-center py-16 text-muted-foreground bg-card rounded-3xl border border-border p-8 shadow-xs my-auto animate-in fade-in duration-300">
-              <Bell className="w-12 h-12 stroke-1 mx-auto mb-2 text-muted-foreground/40 animate-bounce" />
-              <p className="font-bold text-foreground text-base">Tidak Ada Pesanan</p>
-              <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
+            <div className="text-center py-14 bg-surface-card rounded-2xl border border-border-warm p-6 shadow-soft-card">
+              <div className="w-12 h-12 rounded-2xl bg-surface-muted text-ink-muted flex items-center justify-center mx-auto mb-3">
+                <Bell className="w-5 h-5" strokeWidth={1.7} />
+              </div>
+              <p className="font-heading font-bold text-ink-primary text-sm">
+                Belum ada pesanan
+              </p>
+              <p className="text-xs text-ink-muted mt-1 max-w-xs mx-auto">
                 {activeTab === "NEW_ORDER"
-                  ? "Belum ada pesanan baru dari Menu Digital v2."
+                  ? "Pesanan baru dari Menu Digital akan otomatis muncul di sini secara realtime."
                   : activeTab === "IN_PROCESSED"
-                  ? "Tidak ada pesanan yang sedang dimasak di dapur."
+                  ? "Tidak ada pesanan yang sedang diproses di dapur saat ini."
                   : "Belum ada riwayat pesanan selesai."}
               </p>
             </div>
           ) : (
             filteredOrders.map((trx) => {
               const statusUpper = (trx.orderStatus || "NEW_ORDER").toUpperCase();
-              const isNew = !trx.orderStatus || statusUpper === "NEW_ORDER" || statusUpper === "PENDING" || statusUpper === "ORDER_ACCEPTED";
-              const isProcessed = statusUpper === "IN_PROCESSED" || statusUpper === "PROCESSED" || statusUpper === "COOKING";
-              const isFinished = statusUpper === "ORDER_FINISH" || statusUpper === "COMPLETED" || statusUpper === "PAID" || statusUpper === "DONE";
+              const isNew =
+                !trx.orderStatus ||
+                statusUpper === "NEW_ORDER" ||
+                statusUpper === "PENDING" ||
+                statusUpper === "ORDER_ACCEPTED";
+              const isProcessed =
+                statusUpper === "IN_PROCESSED" ||
+                statusUpper === "PROCESSED" ||
+                statusUpper === "COOKING";
+              const isFinished =
+                statusUpper === "ORDER_FINISH" ||
+                statusUpper === "COMPLETED" ||
+                statusUpper === "PAID" ||
+                statusUpper === "DONE";
 
-              const formattedTime = new Date(trx.createdAt).toLocaleTimeString("id-ID", {
-                hour: "2-digit",
-                minute: "2-digit",
-              });
+              const formattedTime = new Date(trx.createdAt).toLocaleTimeString(
+                "id-ID",
+                {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }
+              );
+
+              const statusPillClass = isNew
+                ? "bg-gold-50 text-gold-600 border-gold-200 dark:bg-gold-600/20 dark:text-gold-100 dark:border-gold-500/30"
+                : isProcessed
+                ? "bg-brand-50 text-brand-600 border-brand-200 dark:bg-brand-500/20 dark:text-brand-200 dark:border-brand-500/30"
+                : "bg-forest-50 text-forest-600 border-forest-200 dark:bg-forest-700/20 dark:text-forest-200 dark:border-forest-600/40";
+
+              const statusLabel = isNew
+                ? "Menunggu Konfirmasi"
+                : isProcessed
+                ? "Diproses Dapur"
+                : "Selesai";
 
               return (
                 <div
                   key={trx.id}
-                  className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden flex flex-col transition-all duration-200 hover:shadow-md hover:border-primary/50 animate-in fade-in slide-in-from-bottom-2 duration-300"
+                  className="bg-surface-card rounded-2xl border border-border-warm shadow-soft-card overflow-hidden transition-all hover:border-brand-200"
                 >
-                  {/* Distinct Color Header Bar for 3 Stages */}
-                  <div
-                    className={`px-4 py-2.5 flex items-center justify-between font-bold text-xs ${
-                      isNew
-                        ? "bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950"
-                        : isProcessed
-                        ? "bg-gradient-to-r from-indigo-600 to-indigo-500 text-white"
-                        : "bg-gradient-to-r from-emerald-600 to-emerald-500 text-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-black text-sm tracking-tight">
+                  {/* Card Top Bar */}
+                  <div className="px-4 py-3 border-b border-border-warm flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono font-bold text-xs text-ink-primary truncate">
                         {trx.orderNumber}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-black/20 text-white border border-white/20">
-                        {isNew
-                          ? "1. BARU"
-                          : isProcessed
-                          ? "2. DIPROSES"
-                          : "3. SELESAI"}
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusPillClass}`}
+                      >
+                        {statusLabel}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1 text-[11px] font-mono opacity-90">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>{formattedTime}</span>
-                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted tabular-nums shrink-0">
+                      <Clock className="w-3 h-3" strokeWidth={1.85} />
+                      {formattedTime}
+                    </span>
                   </div>
 
-                  {/* Body Content */}
+                  {/* Body */}
                   <div className="p-4 space-y-3">
-                    {/* Customer & Table Row */}
-                    <div className="grid grid-cols-2 gap-2 text-xs bg-muted/50 p-2.5 rounded-xl border border-border">
-                      <div>
-                        <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                          Nama Pemesan
+                    {/* Customer Meta */}
+                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-surface-muted/70 border border-border-warm/60 text-xs">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-medium text-ink-muted block">
+                          Pelanggan
                         </span>
-                        <span className="font-extrabold text-foreground text-sm">
+                        <span className="font-semibold text-ink-primary truncate block">
                           {trx.customerName || "Pelanggan"}
                         </span>
                       </div>
-
-                      <div>
-                        <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                          Tipe / Meja
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-medium text-ink-muted block">
+                          Layanan
                         </span>
-                        <span className="font-bold text-primary flex items-center gap-1 text-xs">
+                        <span className="font-semibold text-ink-primary inline-flex items-center gap-1">
                           {trx.orderType === "dine-in" ? (
                             <>
-                              <Utensils className="w-3.5 h-3.5" /> Meja {trx.tableNumber || "-"}
+                              <UtensilsCrossed
+                                className="w-3 h-3 text-brand-500"
+                                strokeWidth={2}
+                              />
+                              Meja {trx.tableNumber || "-"}
                             </>
                           ) : (
                             <>
-                              <ShoppingBag className="w-3.5 h-3.5" /> Bungkus
+                              <ShoppingBag
+                                className="w-3 h-3 text-brand-500"
+                                strokeWidth={2}
+                              />
+                              Bungkus
                             </>
                           )}
                         </span>
                       </div>
                     </div>
 
-                    {/* Purchased Menu List */}
-                    <div className="space-y-1.5 text-xs">
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                        Daftar Menu ({trx.items?.length || 0}):
-                      </span>
-                      <div className="divide-y divide-border max-h-36 overflow-y-auto pr-1">
-                        {trx.items?.map((item, idx) => (
-                          <div key={idx} className="py-1.5 first:pt-0 flex justify-between items-start text-foreground">
-                            <div>
-                              <span>
-                                <strong className="font-mono text-primary mr-1.5 text-sm">{item.qty}x</strong>{" "}
-                                {item.nameSnapshot}
-                              </span>
-                              {item.addOnsSnapshot && (
-                                <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold pl-5 leading-tight mt-0.5">
-                                  {item.addOnsSnapshot.split(", ").map((opt, i) => (
-                                    <span key={i} className="inline-block mr-1.5">
-                                      • {opt}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                            <span className="font-mono font-bold text-foreground shrink-0 ml-2">
-                              Rp {(item.priceSnapshot * item.qty).toLocaleString("id-ID")}
+                    {/* Items */}
+                    <div className="space-y-1.5 text-xs divide-y divide-border-warm/70 max-h-36 overflow-y-auto pr-1">
+                      {trx.items?.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="pt-1.5 first:pt-0 flex justify-between items-start gap-2"
+                        >
+                          <div className="min-w-0">
+                            <span className="text-ink-primary">
+                              <strong className="font-semibold text-brand-600 tabular-nums mr-1.5">
+                                {item.qty}x
+                              </strong>
+                              {item.nameSnapshot}
                             </span>
+                            {item.addOnsSnapshot && (
+                              <p className="text-[10.5px] text-ink-secondary pl-5 mt-0.5 leading-snug">
+                                {item.addOnsSnapshot}
+                              </p>
+                            )}
                           </div>
-                        ))}
-                      </div>
+                          <span className="font-semibold text-ink-primary tabular-nums shrink-0">
+                            Rp{" "}
+                            {(item.priceSnapshot * item.qty).toLocaleString(
+                              "id-ID"
+                            )}
+                          </span>
+                        </div>
+                      ))}
                     </div>
 
-                    {/* Bottom Action Footer */}
-                    <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
+                    {/* Footer Actions */}
+                    <div className="pt-3 border-t border-border-warm flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block">
-                          Total Tagihan
+                        <span className="text-[10px] text-ink-muted block">
+                          Total
                         </span>
-                        <span className="text-base font-black font-mono text-primary">
+                        <span className="font-heading text-sm font-bold text-ink-primary tabular-nums">
                           Rp {trx.total.toLocaleString("id-ID")}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                        {/* Direct 1-Click Print Kitchen Note */}
+                      <div className="flex items-center gap-1.5">
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={printingId === `${trx.id || trx.orderNumber}-kitchen`}
+                          disabled={
+                            printingId ===
+                            `${trx.id || trx.orderNumber}-kitchen`
+                          }
                           onClick={() => handleDirectPrint(trx, "kitchen")}
-                          className="h-8 font-bold text-[11px] gap-1 px-2 cursor-pointer bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border-border"
-                          title="Cetak Cepat Nota Dapur (1-Click)"
+                          className="h-8 text-[11px] font-semibold gap-1 px-2.5 rounded-xl bg-surface-muted border-border-warm text-ink-primary hover:bg-surface-subtle cursor-pointer"
+                          title="Cetak Nota Dapur"
                         >
-                          {printingId === `${trx.id || trx.orderNumber}-kitchen` ? (
-                            <RefreshCw className="w-3 h-3 animate-spin text-indigo-500" />
+                          {printingId ===
+                          `${trx.id || trx.orderNumber}-kitchen` ? (
+                            <RefreshCw className="w-3 h-3 animate-spin" />
                           ) : (
-                            <Printer className="w-3 h-3 text-indigo-500" />
+                            <ChefHat className="w-3.5 h-3.5" strokeWidth={1.85} />
                           )}
                           <span>Dapur</span>
                         </Button>
 
-                        {/* Direct 1-Click Print Customer Receipt */}
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={printingId === `${trx.id || trx.orderNumber}-customer`}
+                          disabled={
+                            printingId ===
+                            `${trx.id || trx.orderNumber}-customer`
+                          }
                           onClick={() => handleDirectPrint(trx, "customer")}
-                          className="h-8 font-bold text-[11px] gap-1 px-2 cursor-pointer bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border-border"
-                          title="Cetak Cepat Struk Customer (1-Click)"
+                          className="h-8 text-[11px] font-semibold gap-1 px-2.5 rounded-xl bg-surface-muted border-border-warm text-ink-primary hover:bg-surface-subtle cursor-pointer"
+                          title="Cetak Struk Pelanggan"
                         >
-                          {printingId === `${trx.id || trx.orderNumber}-customer` ? (
-                            <RefreshCw className="w-3 h-3 animate-spin text-amber-500" />
+                          {printingId ===
+                          `${trx.id || trx.orderNumber}-customer` ? (
+                            <RefreshCw className="w-3 h-3 animate-spin" />
                           ) : (
-                            <Printer className="w-3 h-3 text-amber-500" />
+                            <ReceiptText
+                              className="w-3.5 h-3.5"
+                              strokeWidth={1.85}
+                            />
                           )}
                           <span>Struk</span>
                         </Button>
 
-                        {/* 3-Stage Workflow Action Buttons */}
                         {isNew && (
                           <Button
                             size="sm"
-                            onClick={() => handleActionClick(trx, "IN_PROCESSED")}
-                            disabled={processingId === (trx.id || trx.orderNumber)}
-                            className="h-8 font-black text-xs gap-1.5 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                            onClick={() =>
+                              handleActionClick(trx, "IN_PROCESSED")
+                            }
+                            disabled={
+                              processingId === (trx.id || trx.orderNumber)
+                            }
+                            className="h-8 font-semibold text-xs gap-1 px-3 rounded-xl cursor-pointer bg-brand-500 hover:bg-brand-600 text-white"
                           >
                             {processingId === (trx.id || trx.orderNumber) ? (
-                              <>
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                <span>Memproses...</span>
-                              </>
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                             ) : (
                               <>
                                 <span>Terima</span>
-                                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                                <ArrowRight
+                                  className="w-3.5 h-3.5"
+                                  strokeWidth={2.2}
+                                />
                               </>
                             )}
                           </Button>
@@ -399,18 +475,21 @@ export default function IncomingOrdersDrawer({
                         {isProcessed && (
                           <Button
                             size="sm"
-                            onClick={() => handleActionClick(trx, "ORDER_FINISH")}
-                            className="h-8 font-black text-xs gap-1.5 cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
+                            onClick={() =>
+                              handleActionClick(trx, "ORDER_FINISH")
+                            }
+                            className="h-8 font-semibold text-xs gap-1 px-3 rounded-xl cursor-pointer bg-forest-600 hover:bg-forest-700 text-white"
                           >
-                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            <Check className="w-3.5 h-3.5" strokeWidth={2.2} />
                             <span>Selesai</span>
                           </Button>
                         )}
 
                         {isFinished && (
-                          <Badge variant="outline" className="py-1 px-2.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Selesai
-                          </Badge>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-50 text-forest-600 border border-forest-200 dark:bg-forest-700/20 dark:text-forest-200">
+                            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
+                            Lunas
+                          </span>
                         )}
                       </div>
                     </div>
@@ -422,19 +501,16 @@ export default function IncomingOrdersDrawer({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-900 text-white border-t border-slate-800 flex items-center justify-between text-xs shrink-0">
-          <span className="font-mono flex items-center gap-2 text-slate-400">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            Supabase DB Connected
+        <div className="px-5 py-3 bg-surface-card border-t border-border-warm flex items-center justify-between text-xs shrink-0">
+          <span className="inline-flex items-center gap-2 text-ink-secondary font-medium">
+            <span className="w-2 h-2 rounded-full bg-forest-600 animate-pulse" />
+            Supabase Realtime Active
           </span>
           <Button
             variant="outline"
             size="sm"
             onClick={onClose}
-            className="h-8 font-bold text-xs bg-slate-800 border-slate-700 text-white hover:bg-slate-700 cursor-pointer"
+            className="h-8 font-semibold text-xs rounded-xl border-border-warm text-ink-primary hover:bg-surface-muted cursor-pointer"
           >
             Tutup
           </Button>

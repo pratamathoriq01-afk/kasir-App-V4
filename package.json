@@ -27,6 +27,7 @@
     "dotenv": "^17.4.2",
     "exceljs": "^3.10.0",
     "express": "^5.2.1",
+    "framer-motion": "^15.0.3",
     "googleapis": "^175.0.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",

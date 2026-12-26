@@ -8,32 +8,57 @@ import {
   deleteAddOnOptimistic,
   subscribePOSSync,
 } from "@/lib/data-service";
+import { getCategoryIcon } from "@/lib/category-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Plus,
   Edit2,
   Trash2,
-  CheckCircle2,
-  XCircle,
   Sparkles,
   ChevronRight,
   ChevronDown,
-  Layers,
-  Check,
+  SlidersHorizontal,
   X,
-  AlertCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 
 const PRESET_VARIANT_CATEGORIES = [
-  { id: "Pilihan Nasi", name: "Pilihan Nasi", icon: "🍚", desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi" },
-  { id: "Pilihan Sambal", name: "Pilihan Sambal", icon: "🌶️", desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau" },
-  { id: "Level Pedas", name: "Level Pedas", icon: "🔥", desc: "Level 1 - Sedang, Level 2 - Pedas, Level 3 - Ekstra Pedas" },
-  { id: "Pilihan Minuman Paket", name: "Pilihan Minuman Paket", icon: "🍹", desc: "Es Teh Segar, Es Jeruk Segar, Air Mineral" },
-  { id: "Level Manis", name: "Level Manis", icon: "🍬", desc: "Gula Normal, Gula Sedikit, Tanpa Gula" },
-  { id: "Level Es", name: "Level Es", icon: "🧊", desc: "Es Normal, Less Ice, Hangat" },
-  { id: "Ekstra Topping", name: "Ekstra Topping", icon: "🍳", desc: "Tahu, Tempe, Terong" },
+  {
+    id: "Pilihan Nasi",
+    name: "Pilihan Nasi",
+    desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi",
+  },
+  {
+    id: "Pilihan Sambal",
+    name: "Pilihan Sambal",
+    desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau",
+  },
+  {
+    id: "Level Pedas",
+    name: "Level Pedas",
+    desc: "Level 1 - Sedang, Level 2 - Pedas, Level 3 - Ekstra Pedas",
+  },
+  {
+    id: "Pilihan Minuman Paket",
+    name: "Pilihan Minuman Paket",
+    desc: "Es Teh Segar, Es Jeruk Segar, Air Mineral",
+  },
+  {
+    id: "Level Manis",
+    name: "Level Manis",
+    desc: "Gula Normal, Gula Sedikit, Tanpa Gula",
+  },
+  {
+    id: "Level Es",
+    name: "Level Es",
+    desc: "Es Normal, Less Ice, Hangat",
+  },
+  {
+    id: "Ekstra Topping",
+    name: "Ekstra Topping",
+    desc: "Tahu, Tempe, Terong, Telur",
+  },
 ];
 
 export default function VariantCategoryTab() {
@@ -48,7 +73,6 @@ export default function VariantCategoryTab() {
     "Ekstra Topping": true,
   });
 
-  // Modal / Form state for adding/editing a variant item
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [itemName, setItemName] = useState("");
@@ -62,19 +86,48 @@ export default function VariantCategoryTab() {
   };
 
   useEffect(() => {
-    loadData();
-
+    const id = requestAnimationFrame(() => loadData());
     const unsubscribe = subscribePOSSync((type) => {
       if (type === "ADDONS_UPDATED") {
         loadData();
       }
     });
-
-    return () => unsubscribe();
+    return () => {
+      cancelAnimationFrame(id);
+      unsubscribe();
+    };
   }, []);
 
   const toggleExpand = (catId: string) => {
     setExpandedCats((prev) => ({ ...prev, [catId]: !prev[catId] }));
+  };
+
+  const normalizeCat = (c?: string | null): string => {
+    if (!c) return "Semua";
+    const clean = c.replace(/[^\w\s]/g, "").trim().toLowerCase();
+    if (clean.includes("minuman") || clean.includes("paket"))
+      return "Pilihan Minuman Paket";
+    if (clean.includes("nasi") || clean.includes("karbo"))
+      return "Pilihan Nasi";
+    if (clean.includes("sambal")) return "Pilihan Sambal";
+    if (clean.includes("pedas") || clean.includes("level pedas"))
+      return "Level Pedas";
+    if (
+      clean.includes("manis") ||
+      clean.includes("gula") ||
+      clean.includes("sugar")
+    )
+      return "Level Manis";
+    if (
+      clean.includes("es") ||
+      clean.includes("suhu") ||
+      clean.includes("ice") ||
+      clean.includes("hangat")
+    )
+      return "Level Es";
+    if (clean.includes("topping") || clean.includes("lauk"))
+      return "Ekstra Topping";
+    return c.trim();
   };
 
   const handleOpenAddForm = (catId?: string) => {
@@ -97,25 +150,14 @@ export default function VariantCategoryTab() {
     setIsFormOpen(true);
   };
 
-  const normalizeCat = (c?: string | null): string => {
-    if (!c) return "Semua";
-    const clean = c.replace(/[^\w\s]/g, "").trim().toLowerCase();
-    if (clean.includes("minuman") || clean.includes("paket")) return "Pilihan Minuman Paket";
-    if (clean.includes("nasi") || clean.includes("karbo")) return "Pilihan Nasi";
-    if (clean.includes("sambal")) return "Pilihan Sambal";
-    if (clean.includes("pedas") || clean.includes("level pedas")) return "Level Pedas";
-    if (clean.includes("manis") || clean.includes("gula") || clean.includes("sugar")) return "Level Manis";
-    if (clean.includes("es") || clean.includes("suhu") || clean.includes("ice") || clean.includes("hangat")) return "Level Es";
-    if (clean.includes("topping") || clean.includes("lauk")) return "Ekstra Topping";
-    return c.trim();
-  };
-
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!itemName.trim()) return;
 
     const payload: AddOn = {
-      id: editingId || `addon-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id:
+        editingId ||
+        `addon-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       name: itemName.trim(),
       price: Number(itemPrice) || 0,
       hpp: Number(itemHpp) || 0,
@@ -126,21 +168,33 @@ export default function VariantCategoryTab() {
     await saveAddOnOptimistic(payload);
     loadData();
     setIsFormOpen(false);
+    toast.success(`Varian "${payload.name}" disimpan`);
   };
 
   const handleToggleStatus = async (addon: AddOn) => {
     const updated = { ...addon, isActive: !addon.isActive };
     await saveAddOnOptimistic(updated);
     loadData();
+    toast.info(
+      updated.isActive
+        ? `Varian "${addon.name}" aktif`
+        : `Varian "${addon.name}" dinonaktifkan`
+    );
   };
 
-  const handleDeleteItem = async (id: string) => {
-    if (!confirm("Apakah Anda yakin ingin menghapus item varian ini?")) return;
-    await deleteAddOnOptimistic(id);
-    loadData();
+  const handleDeleteItem = (addon: AddOn) => {
+    toast(`Hapus varian "${addon.name}"?`, {
+      action: {
+        label: "Hapus",
+        onClick: async () => {
+          await deleteAddOnOptimistic(addon.id);
+          loadData();
+          toast.success(`Varian "${addon.name}" dihapus`);
+        },
+      },
+    });
   };
 
-  // Extract all distinct categories from addOns plus preset categories
   const allCatIds = Array.from(
     new Set([
       ...PRESET_VARIANT_CATEGORIES.map((p) => p.id),
@@ -150,79 +204,78 @@ export default function VariantCategoryTab() {
 
   return (
     <div className="space-y-4">
-      {/* Header Banner */}
-      <div className="bg-card p-4 sm:p-5 rounded-2xl border border-border shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-sm">
-              ⚙️
-            </span>
-            <h2 className="text-base sm:text-lg font-black tracking-tight text-foreground">
-              Kategori Varian &amp; Opsi Add-On
-            </h2>
+      {/* Header Card */}
+      <div className="bg-surface-card p-4 sm:p-5 rounded-2xl border border-border-warm shadow-soft-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-500 flex items-center justify-center shrink-0">
+            <SlidersHorizontal className="w-5 h-5" strokeWidth={1.85} />
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Kelola grup varian (Nasi, Sambal, Level Pedas, Minuman, Level Manis, Level Es, Topping) yang terhubung ke menu utama.
-          </p>
+          <div>
+            <h2 className="font-heading text-base font-bold text-ink-primary">
+              Grup Varian &amp; Opsi Add-On
+            </h2>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Kelola opsi nasi, sambal, level pedas, gula, es, dan topping yang
+              tersinkronisasi ke Kasir POS &amp; Menu Digital.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Button
-            type="button"
-            onClick={() => handleOpenAddForm()}
-            className="flex-1 sm:flex-initial h-10 px-4 text-xs font-extrabold gap-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>+ Tambah Item Varian</span>
-          </Button>
-        </div>
+        <Button
+          type="button"
+          onClick={() => handleOpenAddForm()}
+          className="h-9.5 px-4 text-xs font-bold gap-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" strokeWidth={2.2} />
+          <span>Tambah Varian</span>
+        </Button>
       </div>
 
-      {/* Item Form Card (Add/Edit Inline) */}
+      {/* Inline Form */}
       {isFormOpen && (
         <form
           onSubmit={handleSaveItem}
-          className="bg-card p-4 sm:p-5 rounded-2xl border border-primary/40 ring-2 ring-primary/20 shadow-md space-y-4 animate-in fade-in slide-in-from-top-2 duration-200"
+          className="bg-surface-card p-5 rounded-2xl border border-brand-300 shadow-ambient space-y-4"
         >
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h3 className="font-extrabold text-sm text-foreground flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>{editingId ? "Edit Item Varian" : "Tambah Item Varian Baru"}</span>
+          <div className="flex items-center justify-between border-b border-border-warm pb-3">
+            <h3 className="font-heading font-bold text-sm text-ink-primary flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-brand-500" strokeWidth={1.85} />
+              <span>
+                {editingId ? "Edit Item Varian" : "Tambah Item Varian Baru"}
+              </span>
             </h3>
             <button
               type="button"
               onClick={() => setIsFormOpen(false)}
-              className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+              className="p-1 text-ink-muted hover:text-ink-primary rounded-lg cursor-pointer"
             >
-              ✕ Batal
+              <X className="w-4 h-4" strokeWidth={2} />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-            {/* Name */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 text-xs">
             <div className="space-y-1 sm:col-span-2">
-              <label className="font-bold text-foreground block">
-                Nama Varian <span className="text-destructive">*</span>
+              <label className="font-semibold text-ink-secondary block">
+                Nama Varian <span className="text-rose-600">*</span>
               </label>
               <Input
                 type="text"
                 placeholder="Contoh: Nasi Daun Jeruk / Sambal Bawang"
                 value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
-                className="h-10 text-xs font-bold bg-background rounded-xl"
+                className="h-9.5 text-xs font-medium bg-surface-canvas border-border-warm rounded-xl"
                 required
               />
             </div>
 
-            {/* Category */}
             <div className="space-y-1 sm:col-span-2">
-              <label className="font-bold text-foreground block">
-                Kategori Varian Group <span className="text-destructive">*</span>
+              <label className="font-semibold text-ink-secondary block">
+                Grup Varian <span className="text-rose-600">*</span>
               </label>
               <select
                 value={itemCategory}
                 onChange={(e) => setItemCategory(e.target.value)}
-                className="w-full h-10 px-3 text-xs font-bold bg-background border border-input rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+                className="w-full h-9.5 px-3 text-xs font-medium bg-surface-canvas border border-border-warm rounded-xl text-ink-primary outline-none cursor-pointer"
               >
                 {allCatIds.map((catId) => (
                   <option key={catId} value={catId}>
@@ -232,170 +285,171 @@ export default function VariantCategoryTab() {
               </select>
             </div>
 
-            {/* Extra Price */}
             <div className="space-y-1">
-              <label className="font-bold text-foreground block">Harga Tambahan (Rp)</label>
+              <label className="font-semibold text-ink-secondary block">
+                Harga Tambahan (Rp)
+              </label>
               <Input
                 type="number"
                 placeholder="0"
                 value={itemPrice || ""}
                 onChange={(e) => setItemPrice(Number(e.target.value))}
-                className="h-10 text-xs font-mono font-bold bg-background rounded-xl"
+                className="h-9.5 text-xs font-semibold tabular-nums bg-surface-canvas border-border-warm rounded-xl"
                 min={0}
               />
-              <span className="text-[10px] text-muted-foreground">0 = Gratis / Termasuk</span>
             </div>
 
-            {/* HPP Modal */}
             <div className="space-y-1">
-              <label className="font-bold text-foreground block">HPP Modal (Rp)</label>
+              <label className="font-semibold text-ink-secondary block">
+                HPP Modal (Rp)
+              </label>
               <Input
                 type="number"
                 placeholder="0"
                 value={itemHpp || ""}
                 onChange={(e) => setItemHpp(Number(e.target.value))}
-                className="h-10 text-xs font-mono font-bold bg-background rounded-xl"
+                className="h-9.5 text-xs font-semibold tabular-nums bg-surface-canvas border-border-warm rounded-xl"
                 min={0}
               />
             </div>
 
-            {/* Active Status */}
             <div className="space-y-1 sm:col-span-2 flex items-end">
-              <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-muted/40 border border-border cursor-pointer w-full">
+              <label className="flex items-center gap-2.5 px-3 h-9.5 rounded-xl bg-surface-muted/70 border border-border-warm cursor-pointer w-full">
                 <input
                   type="checkbox"
                   checked={itemIsActive}
                   onChange={(e) => setItemIsActive(e.target.checked)}
-                  className="w-4 h-4 rounded text-primary accent-primary cursor-pointer"
+                  className="w-4 h-4 rounded accent-brand-500 cursor-pointer"
                 />
-                <span className="font-bold text-foreground text-xs">
-                  Status Aktif (Bisa Dipilih Pembeli)
+                <span className="font-medium text-ink-primary text-xs">
+                  Status Aktif (tampil di pilihan pembeli)
                 </span>
               </label>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-warm">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setIsFormOpen(false)}
-              className="h-9 px-4 text-xs font-bold rounded-xl cursor-pointer"
+              className="h-9 px-4 text-xs font-semibold rounded-xl border-border-warm cursor-pointer"
             >
               Batal
             </Button>
             <Button
               type="submit"
               size="sm"
-              className="h-9 px-6 text-xs font-extrabold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs cursor-pointer"
+              className="h-9 px-5 text-xs font-bold rounded-xl bg-brand-500 hover:bg-brand-600 text-white cursor-pointer"
             >
-              Simpan Item Varian ✨
+              Simpan Varian
             </Button>
           </div>
         </form>
       )}
 
-      {/* Structured Category Cards Accordion List (GrabMerchant style) */}
+      {/* Accordion List */}
       <div className="space-y-3">
         {allCatIds.map((catId) => {
           const cleanCatId = catId.replace(/[^\w\s]/g, "").trim().toLowerCase();
           const itemsInCat = addOns.filter(
-            (a) => (a.category || "Varian Lainnya").replace(/[^\w\s]/g, "").trim().toLowerCase() === cleanCatId
+            (a) =>
+              (a.category || "Varian Lainnya")
+                .replace(/[^\w\s]/g, "")
+                .trim()
+                .toLowerCase() === cleanCatId
           );
           const activeCount = itemsInCat.filter((a) => a.isActive).length;
           const isExpanded = expandedCats[catId] ?? true;
 
-          const presetInfo = PRESET_VARIANT_CATEGORIES.find((p) => p.id === catId);
-          const displayIcon = presetInfo ? presetInfo.icon : "⚙️";
+          const presetInfo = PRESET_VARIANT_CATEGORIES.find(
+            (p) => p.id === catId
+          );
+          const Icon = getCategoryIcon(catId);
           const displayDesc = presetInfo ? presetInfo.desc : "";
 
           return (
             <div
               key={catId}
-              className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden transition-all duration-200"
+              className="bg-surface-card rounded-2xl border border-border-warm shadow-soft-card overflow-hidden"
             >
-              {/* Category Card Header Bar */}
               <div
                 onClick={() => toggleExpand(catId)}
-                className="p-3.5 sm:p-4 bg-muted/40 hover:bg-muted/70 flex items-center justify-between cursor-pointer border-b border-border/60 transition-colors"
+                className="px-4 py-3.5 bg-surface-canvas/60 hover:bg-surface-muted/70 flex items-center justify-between cursor-pointer border-b border-border-warm/70 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-lg shrink-0 border border-primary/20">
-                    {displayIcon}
+                  <div className="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-500 flex items-center justify-center shrink-0">
+                    <Icon className="w-4.5 h-4.5" strokeWidth={1.85} />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-extrabold text-xs sm:text-sm text-foreground flex items-center gap-2 truncate">
-                      <span>{catId}</span>
+                    <h3 className="font-heading font-bold text-sm text-ink-primary truncate">
+                      {catId}
                     </h3>
-                    <p className="text-[11px] text-muted-foreground truncate font-medium">
-                      {itemsInCat.map((i) => i.name).join(", ") || displayDesc || "Belum ada item varian."}
+                    <p className="text-[11px] text-ink-muted truncate">
+                      {itemsInCat.map((i) => i.name).join(", ") ||
+                        displayDesc ||
+                        "Belum ada item varian."}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <Badge
-                    variant="secondary"
-                    className="font-mono font-bold text-xs px-2.5 py-0.5 bg-background border border-border"
-                  >
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-surface-card border border-border-warm text-ink-secondary tabular-nums">
                     {activeCount}/{itemsInCat.length} Opsi
-                  </Badge>
+                  </span>
 
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-xs"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleOpenAddForm(catId);
                     }}
-                    className="h-8 px-2 text-xs font-bold gap-1 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+                    className="h-8 px-2.5 text-xs font-semibold inline-flex items-center gap-1 rounded-xl bg-brand-50 text-brand-600 hover:bg-brand-500 hover:text-white border border-brand-200/70 transition-colors cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Tambah Item</span>
-                  </Button>
+                    <Plus className="w-3.5 h-3.5" strokeWidth={2.2} />
+                    <span className="hidden sm:inline">Tambah</span>
+                  </button>
 
-                  <div className="text-muted-foreground">
+                  <div className="text-ink-muted">
                     {isExpanded ? (
-                      <ChevronDown className="w-5 h-5" />
+                      <ChevronDown className="w-4 h-4" strokeWidth={2} />
                     ) : (
-                      <ChevronRight className="w-5 h-5" />
+                      <ChevronRight className="w-4 h-4" strokeWidth={2} />
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* Items List Inside Category Accordion */}
               {isExpanded && (
-                <div className="p-3 sm:p-4 bg-card">
+                <div className="p-4">
                   {itemsInCat.length === 0 ? (
-                    <div className="py-6 text-center text-muted-foreground text-xs font-medium border border-dashed border-border rounded-xl">
-                      Belum ada item varian di grup {catId}.
+                    <div className="py-6 text-center text-ink-muted text-xs border border-dashed border-border-warm rounded-xl">
+                      Belum ada item di grup {catId}.
                       <button
                         type="button"
                         onClick={() => handleOpenAddForm(catId)}
-                        className="text-primary font-bold ml-1.5 underline cursor-pointer"
+                        className="text-brand-600 font-semibold ml-1.5 hover:underline cursor-pointer"
                       >
-                        + Tambah sekarang
+                        Tambah sekarang
                       </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {itemsInCat.map((item) => (
                         <div
                           key={item.id}
-                          className={`p-3 rounded-xl border transition-all flex items-center justify-between text-left ${
+                          className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                             item.isActive
-                              ? "bg-background border-border hover:border-primary/40"
-                              : "bg-muted/30 border-border/50 opacity-60"
+                              ? "bg-surface-canvas/50 border-border-warm hover:border-brand-300"
+                              : "bg-surface-muted/40 border-border-warm/60 opacity-65"
                           }`}
                         >
-                          <div className="min-w-0 pr-2">
-                            <span className="font-bold text-xs text-foreground block truncate">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-xs text-ink-primary block truncate">
                               {item.name}
                             </span>
-                            <span className="text-[11px] font-mono font-extrabold text-primary block">
+                            <span className="text-[11px] font-semibold tabular-nums text-brand-600 dark:text-brand-400 block">
                               {item.price > 0
                                 ? `+Rp ${item.price.toLocaleString("id-ID")}`
                                 : "Gratis / Termasuk"}
@@ -403,36 +457,34 @@ export default function VariantCategoryTab() {
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
-                            {/* Toggle Active Status Switch Button */}
                             <button
                               type="button"
                               onClick={() => handleToggleStatus(item)}
-                              className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
                                 item.isActive
-                                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                                  : "bg-muted text-muted-foreground border border-border"
+                                  ? "bg-forest-50 text-forest-600 border-forest-200 dark:bg-forest-700/20 dark:text-forest-200"
+                                  : "bg-surface-muted text-ink-muted border-border-warm"
                               }`}
-                              title={item.isActive ? "Klik untuk menonaktifkan stok" : "Klik untuk mengaktifkan stok"}
                             >
-                              {item.isActive ? "AKTIF" : "HABIS"}
+                              {item.isActive ? "Aktif" : "Habis"}
                             </button>
 
                             <button
                               type="button"
                               onClick={() => handleOpenEditForm(item)}
-                              className="p-1 text-muted-foreground hover:text-primary rounded-md cursor-pointer"
-                              title="Edit item varian"
+                              className="p-1.5 text-ink-muted hover:text-ink-primary rounded-lg cursor-pointer"
+                              title="Edit varian"
                             >
-                              <Edit2 className="w-3.5 h-3.5" />
+                              <Edit2 className="w-3.5 h-3.5" strokeWidth={1.85} />
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => handleDeleteItem(item.id)}
-                              className="p-1 text-muted-foreground hover:text-destructive rounded-md cursor-pointer"
-                              title="Hapus item varian"
+                              onClick={() => handleDeleteItem(item)}
+                              className="p-1.5 text-ink-muted hover:text-rose-600 rounded-lg cursor-pointer"
+                              title="Hapus varian"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
                             </button>
                           </div>
                         </div>

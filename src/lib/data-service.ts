@@ -65,7 +65,7 @@ if (typeof window !== "undefined" && "BroadcastChannel" in window) {
 
 export function broadcastPOSSync(
   type: "MENU_UPDATED" | "TRANSACTION_UPDATED" | "VOUCHER_UPDATED" | "ADDONS_UPDATED" | "CATEGORY_UPDATED" | "STORE_SETTINGS_UPDATED",
-  payload?: any
+  payload?: unknown
 ) {
   if (typeof window === "undefined") return;
   try {
@@ -78,7 +78,7 @@ export function broadcastPOSSync(
   }
 }
 
-export function subscribePOSSync(callback: (type: string, payload?: any) => void): () => void {
+export function subscribePOSSync(callback: (type: string, payload?: unknown) => void): () => void {
   if (typeof window === "undefined") return () => {};
 
   const handleBcMessage = (event: MessageEvent) => {

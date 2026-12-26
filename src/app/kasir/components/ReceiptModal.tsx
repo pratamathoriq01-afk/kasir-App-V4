@@ -2,14 +2,27 @@
 
 import React, { useState, useEffect } from "react";
 import { Transaction } from "@/types";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { printViaWebUSB } from "@/lib/printer/usb-printer";
 import { printViaWebBluetooth } from "@/lib/printer/bluetooth-printer";
 import { printViaWebSerial } from "@/lib/printer/serial-printer";
-import { Printer, Check, Usb, Bluetooth, FileText, Loader2, Cpu, Info } from "lucide-react";
+import {
+  Printer,
+  Check,
+  Usb,
+  Bluetooth,
+  FileText,
+  Loader2,
+  Cpu,
+  Info,
+  ChefHat,
+} from "lucide-react";
 
 interface ReceiptModalProps {
   transaction: Transaction | null;
@@ -27,11 +40,10 @@ export default function ReceiptModal({
   const [activeTab, setActiveTab] = useState<PrintMode>("customer");
   const [isPrinting, setIsPrinting] = useState(false);
 
-  // Guarantee spinner is never stuck on open
   useEffect(() => {
-    if (isOpen) {
-      setIsPrinting(false);
-    }
+    if (!isOpen) return;
+    const id = requestAnimationFrame(() => setIsPrinting(false));
+    return () => cancelAnimationFrame(id);
   }, [isOpen]);
 
   if (!isOpen || !transaction) return null;
@@ -59,64 +71,64 @@ export default function ReceiptModal({
 
   const handleUsbPrint = () => executePrint(printViaWebUSB, "USB");
   const handleSerialPrint = () => executePrint(printViaWebSerial, "Serial COM");
-  const handleBluetoothPrint = () => executePrint(printViaWebBluetooth, "Bluetooth");
+  const handleBluetoothPrint = () =>
+    executePrint(printViaWebBluetooth, "Bluetooth");
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg w-[94vw] sm:w-full p-0 overflow-hidden rounded-3xl border-border shadow-2xl bg-card">
+      <DialogContent className="max-w-lg w-[94vw] sm:w-full p-0 overflow-hidden rounded-3xl border border-border-warm shadow-ambient-lg bg-surface-card">
         {/* Header */}
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400">
-              <Check className="w-5 h-5" />
+        <div className="px-5 py-4 bg-[#181412] text-white flex items-center justify-between border-b border-[#2A2420]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-forest-600 text-white flex items-center justify-center shrink-0">
+              <Check className="w-5 h-5" strokeWidth={2.5} />
             </div>
             <div>
-              <DialogTitle className="font-extrabold text-base text-white">
-                Transaksi Berhasil!
+              <DialogTitle className="font-heading font-bold text-base text-white">
+                Transaksi Berhasil
               </DialogTitle>
-              <p className="text-xs text-slate-400 font-mono">
-                Nomor Nota: {transaction.orderNumber}
+              <p className="text-xs text-[#B6ADA5] font-mono">
+                Nota {transaction.orderNumber}
               </p>
             </div>
           </div>
         </div>
 
         {/* Mode Selector Tabs */}
-        <div className="px-4 pt-3 pb-1 bg-muted/40 border-b border-border">
+        <div className="px-5 pt-3 pb-2 bg-surface-card border-b border-border-warm">
           <Tabs
             value={activeTab}
             onValueChange={(val) => setActiveTab(val as PrintMode)}
             className="w-full"
           >
-            <TabsList className="grid grid-cols-2 w-full h-10 p-1 bg-muted rounded-xl">
+            <TabsList className="grid grid-cols-2 w-full h-10 p-1 bg-surface-muted rounded-xl border border-border-warm">
               <TabsTrigger
                 value="customer"
-                className="text-xs font-bold gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-xs"
+                className="text-xs font-semibold gap-1.5 rounded-[10px] data-[state=active]:bg-surface-card data-[state=active]:text-ink-primary data-[state=active]:shadow-xs"
               >
-                <FileText className="w-3.5 h-3.5 text-amber-500" />
-                <span>Struk Customer</span>
+                <FileText className="w-3.5 h-3.5 text-brand-500" strokeWidth={1.85} />
+                <span>Struk Pelanggan</span>
               </TabsTrigger>
               <TabsTrigger
                 value="kitchen"
-                className="text-xs font-bold gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-xs"
+                className="text-xs font-semibold gap-1.5 rounded-[10px] data-[state=active]:bg-surface-card data-[state=active]:text-ink-primary data-[state=active]:shadow-xs"
               >
-                <Printer className="w-3.5 h-3.5 text-indigo-500" />
+                <ChefHat className="w-3.5 h-3.5 text-gold-500" strokeWidth={1.85} />
                 <span>Nota Dapur</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
 
-        {/* Receipt Preview */}
-        <div className="p-4 sm:p-6 bg-slate-100 dark:bg-slate-950/80 flex justify-center overflow-y-auto max-h-[46vh]">
+        {/* Thermal 58mm Paper Preview */}
+        <div className="p-5 bg-surface-canvas flex justify-center overflow-y-auto max-h-[44vh]">
           <div
             id="printable-receipt"
-            className="bg-white h-full p-4 sm:p-5 rounded-xl shadow-md border border-slate-200 w-[280px] font-mono text-xs text-slate-900 leading-tight select-none"
+            className="bg-white h-full p-4 sm:p-5 rounded-xl shadow-soft-card border border-border-warm w-[280px] font-mono text-xs text-[#181412] leading-tight select-none"
           >
             {activeTab === "customer" ? (
               <div className="space-y-2">
-                {/* Store Header */}
-                <div className="text-center pb-2 border-b border-dashed border-slate-300">
+                <div className="text-center pb-2 border-b border-dashed border-stone-300">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/logo.png"
@@ -126,21 +138,22 @@ export default function ReceiptModal({
                       (e.target as HTMLImageElement).style.display = "none";
                     }}
                   />
-                  <p className="text-[9px] text-slate-600 font-semibold px-1 leading-tight">
+                  <p className="text-[9px] text-stone-600 font-semibold px-1 leading-tight">
                     Jl. Laksada Adi Sucipto Gg.14 No 42, Kel. Blimbing, Malang
                   </p>
-                  <p className="text-[10px] font-bold text-slate-800 mt-0.5">
+                  <p className="text-[10px] font-bold text-stone-800 mt-0.5">
                     Telp/WA: 085113661387
                   </p>
                 </div>
 
-                {/* Order Info */}
-                <div className="text-[10px] space-y-0.5 border-b border-dashed border-slate-300 pb-2">
+                <div className="text-[10px] space-y-0.5 border-b border-dashed border-stone-300 pb-2">
                   {[
                     ["Nota", transaction.orderNumber],
                     [
                       "Tgl",
-                      new Date(transaction.createdAt as string).toLocaleString("id-ID"),
+                      new Date(transaction.createdAt as string).toLocaleString(
+                        "id-ID"
+                      ),
                     ],
                     ["Cust", transaction.customerName || "Pelanggan"],
                     [
@@ -151,7 +164,7 @@ export default function ReceiptModal({
                     ],
                   ].map(([label, value]) => (
                     <div key={label} className="flex justify-between">
-                      <span className="text-slate-500">{label}:</span>
+                      <span className="text-stone-500">{label}:</span>
                       <span className="font-bold text-right max-w-[60%] truncate">
                         {value}
                       </span>
@@ -159,13 +172,12 @@ export default function ReceiptModal({
                   ))}
                 </div>
 
-                {/* Items */}
-                <div className="py-1 border-b border-dashed border-slate-300 space-y-1.5">
+                <div className="py-1 border-b border-dashed border-stone-300 space-y-1.5">
                   {transaction.items.map((item, idx) => (
                     <div key={idx} className="text-[11px]">
                       <div className="font-bold">{item.nameSnapshot}</div>
                       {item.addOnsSnapshot && (
-                        <div className="text-[9.5px] text-amber-700 font-semibold pl-1 leading-snug">
+                        <div className="text-[9.5px] text-stone-700 font-semibold pl-1 leading-snug">
                           {item.addOnsSnapshot.split(", ").map((opt, i) => (
                             <span key={i} className="inline-block mr-1.5">
                               • {opt}
@@ -173,26 +185,31 @@ export default function ReceiptModal({
                           ))}
                         </div>
                       )}
-                      <div className="flex justify-between text-[10px] text-slate-600">
+                      <div className="flex justify-between text-[10px] text-stone-600 tabular-nums">
                         <span>
-                          {item.qty}x Rp {item.priceSnapshot.toLocaleString("id-ID")}
+                          {item.qty}x Rp{" "}
+                          {item.priceSnapshot.toLocaleString("id-ID")}
                         </span>
-                        <span className="font-bold text-slate-800">
-                          Rp {(item.qty * item.priceSnapshot).toLocaleString("id-ID")}
+                        <span className="font-bold text-stone-900">
+                          Rp{" "}
+                          {(item.qty * item.priceSnapshot).toLocaleString(
+                            "id-ID"
+                          )}
                         </span>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Totals */}
-                <div className="text-[10px] space-y-0.5 pt-1">
+                <div className="text-[10px] space-y-0.5 pt-1 tabular-nums">
                   <div className="flex justify-between">
                     <span>Subtotal:</span>
-                    <span>Rp {transaction.subtotal.toLocaleString("id-ID")}</span>
+                    <span>
+                      Rp {transaction.subtotal.toLocaleString("id-ID")}
+                    </span>
                   </div>
                   {transaction.discountAmount > 0 && (
-                    <div className="flex justify-between text-amber-700">
+                    <div className="flex justify-between text-stone-700">
                       <span>Diskon:</span>
                       <span>
                         -Rp {transaction.discountAmount.toLocaleString("id-ID")}
@@ -205,57 +222,68 @@ export default function ReceiptModal({
                       <span>Rp {transaction.tax.toLocaleString("id-ID")}</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-xs font-black border-t border-slate-800 pt-1 mt-1">
+                  <div className="flex justify-between text-xs font-black border-t border-stone-800 pt-1 mt-1">
                     <span>TOTAL:</span>
                     <span>Rp {transaction.total.toLocaleString("id-ID")}</span>
                   </div>
                   <div className="flex justify-between pt-0.5">
                     <span>Tunai:</span>
-                    <span>Rp {transaction.cashReceived.toLocaleString("id-ID")}</span>
+                    <span>
+                      Rp {transaction.cashReceived.toLocaleString("id-ID")}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Kembali:</span>
                     <span>
-                      Rp {(transaction.cashReceived - transaction.total).toLocaleString("id-ID")}
+                      Rp{" "}
+                      {(
+                        transaction.cashReceived - transaction.total
+                      ).toLocaleString("id-ID")}
                     </span>
                   </div>
                 </div>
 
-                {/* Footer Message */}
-                <div className="text-center pt-3 border-t border-dashed border-slate-300 text-[10px]">
-                  <p className="font-bold">Matur Nuwun Sanget ! 😊</p>
-                  <p className="text-slate-600">Kedai Nyamleng 💖</p>
+                <div className="text-center pt-3 border-t border-dashed border-stone-300 text-[10px]">
+                  <p className="font-bold">Matur Nuwun Sanget!</p>
+                  <p className="text-stone-600">Kedai Nyamleng Malang</p>
                 </div>
               </div>
             ) : (
-              /* Kitchen Receipt */
               <div className="space-y-3">
-                <div className="text-center pb-2 border-b border-slate-800">
+                <div className="text-center pb-2 border-b border-stone-800">
                   <h4 className="font-black text-sm uppercase">NOTA DAPUR</h4>
-                  <p className="text-xs font-bold text-slate-700">
+                  <p className="text-xs font-bold text-stone-700">
                     # {transaction.orderNumber}
                   </p>
                 </div>
                 <div className="text-[11px] space-y-1">
                   <p>
-                    Tipe: <strong className="uppercase">{transaction.orderType}</strong>
+                    Tipe:{" "}
+                    <strong className="uppercase">
+                      {transaction.orderType}
+                    </strong>
                   </p>
-                  <p className="text-[10px] text-slate-500">
-                    {new Date(transaction.createdAt as string).toLocaleTimeString("id-ID")}
+                  <p className="text-[10px] text-stone-500">
+                    {new Date(
+                      transaction.createdAt as string
+                    ).toLocaleTimeString("id-ID")}
                   </p>
                 </div>
-                <div className="space-y-2 py-2 border-b border-slate-300">
+                <div className="space-y-2 py-2 border-b border-stone-300">
                   {transaction.items.map((item, idx) => (
-                    <div key={idx} className="flex flex-col gap-0.5 text-xs font-bold">
+                    <div
+                      key={idx}
+                      className="flex flex-col gap-0.5 text-xs font-bold"
+                    >
                       <div className="flex items-center gap-2">
-                        <span className="w-4 h-4 rounded-xs border-2 border-slate-600 block shrink-0" />
-                        <span className="text-amber-700 font-black text-base">
+                        <span className="w-4 h-4 rounded-xs border-2 border-stone-600 block shrink-0" />
+                        <span className="text-brand-600 font-black text-base tabular-nums">
                           {item.qty}x
                         </span>
                         <span className="uppercase">{item.nameSnapshot}</span>
                       </div>
                       {item.addOnsSnapshot && (
-                        <div className="text-[10px] text-slate-600 font-bold pl-6 leading-tight space-y-0.5">
+                        <div className="text-[10px] text-stone-600 font-bold pl-6 leading-tight space-y-0.5">
                           {item.addOnsSnapshot.split(", ").map((opt, i) => (
                             <div key={i}>+ {opt}</div>
                           ))}
@@ -264,7 +292,7 @@ export default function ReceiptModal({
                     </div>
                   ))}
                 </div>
-                <div className="text-center text-[10px] text-slate-500 pt-1">
+                <div className="text-center text-[10px] text-stone-500 pt-1">
                   <p>Cust: {transaction.customerName || "Pelanggan"}</p>
                 </div>
               </div>
@@ -272,20 +300,20 @@ export default function ReceiptModal({
           </div>
         </div>
 
-        {/* Print Action Buttons */}
-        <div className="p-4 bg-muted/30 border-t border-border space-y-2.5">
-          {/* First Time Setup Tip */}
-          <div className="p-2.5 bg-amber-500/10 rounded-xl border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-300 leading-tight flex items-center gap-2">
-            <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        {/* Print Controls */}
+        <div className="p-4 sm:p-5 bg-surface-card border-t border-border-warm space-y-3">
+          <div className="p-2.5 bg-gold-50 dark:bg-gold-600/15 rounded-xl border border-gold-200 dark:border-gold-500/30 text-[11px] text-ink-secondary leading-snug flex items-center gap-2">
+            <Info className="w-4 h-4 text-gold-600 shrink-0" strokeWidth={1.85} />
             <span>
-              <strong>Tips Setup Awal:</strong> Pilih port <em>RPP02N / COM3</em> 1x di dialog awal. Setelahnya, USB &amp; Serial COM mencetak <strong>otomatis 100% tanpa dialog</strong>!
+              Pilih port <em>RPP02N / COM</em> sekali di setup awal agar cetak
+              thermal USB &amp; Serial berjalan otomatis tanpa dialog.
             </span>
           </div>
 
           {isPrinting && (
-            <div className="flex items-center justify-center gap-2 py-2 text-xs font-semibold text-amber-600 bg-amber-500/10 rounded-xl border border-amber-500/20">
+            <div className="flex items-center justify-center gap-2 py-2 text-xs font-semibold text-brand-600 bg-brand-50 rounded-xl border border-brand-200">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Mencetak Struk... Mohon tunggu</span>
+              <span>Mengirim data ke printer thermal...</span>
             </div>
           )}
 
@@ -295,43 +323,42 @@ export default function ReceiptModal({
               variant="outline"
               onClick={handleBrowserPrint}
               disabled={isPrinting}
-              className="h-14 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-xs"
-              title="Cetak via Driver Spooler Windows"
+              className="h-13 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border-border-warm bg-surface-muted/60 hover:bg-surface-subtle text-ink-primary cursor-pointer"
             >
-              <Printer className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Browser Print</span>
+              <Printer className="w-4 h-4 text-forest-600" strokeWidth={1.85} />
+              <span>Browser</span>
             </Button>
 
             <Button
               type="button"
+              variant="outline"
               onClick={handleUsbPrint}
               disabled={isPrinting}
-              className="h-14 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-1 bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs"
-              title="Cetak Langsung via WebUSB / USB Serial Bridge"
+              className="h-13 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border-border-warm bg-surface-muted/60 hover:bg-surface-subtle text-ink-primary cursor-pointer"
             >
-              <Usb className="w-4 h-4" />
+              <Usb className="w-4 h-4 text-brand-500" strokeWidth={1.85} />
               <span>USB Thermal</span>
             </Button>
 
             <Button
               type="button"
+              variant="outline"
               onClick={handleSerialPrint}
               disabled={isPrinting}
-              className="h-14 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-1 bg-teal-600 hover:bg-teal-700 text-white shadow-xs"
-              title="Cetak via Web Serial COM Port"
+              className="h-13 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border-border-warm bg-surface-muted/60 hover:bg-surface-subtle text-ink-primary cursor-pointer"
             >
-              <Cpu className="w-4 h-4" />
+              <Cpu className="w-4 h-4 text-gold-600" strokeWidth={1.85} />
               <span>Serial COM</span>
             </Button>
 
             <Button
               type="button"
+              variant="outline"
               onClick={handleBluetoothPrint}
               disabled={isPrinting}
-              className="h-14 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
-              title="Cetak via Web Bluetooth BLE"
+              className="h-13 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border-border-warm bg-surface-muted/60 hover:bg-surface-subtle text-ink-primary cursor-pointer"
             >
-              <Bluetooth className="w-4 h-4" />
+              <Bluetooth className="w-4 h-4 text-ink-primary" strokeWidth={1.85} />
               <span>Bluetooth</span>
             </Button>
           </div>
@@ -339,9 +366,9 @@ export default function ReceiptModal({
           <Button
             type="button"
             onClick={onClose}
-            className="w-full h-11 bg-primary text-primary-foreground font-bold rounded-xl text-xs transition-all shadow-md active:scale-[0.99]"
+            className="w-full h-11 bg-brand-500 hover:bg-brand-600 text-white font-bold rounded-xl text-xs transition-all shadow-[0_6px_16px_rgba(200,67,27,0.28)] cursor-pointer"
           >
-            Selesai &amp; Pesanan Baru
+            Selesai &amp; Buat Pesanan Baru
           </Button>
         </div>
       </DialogContent>

@@ -1,29 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useCartStore } from "@/store/cart-store";
 import { Voucher } from "@/types";
+import { CategoryIcon } from "@/lib/category-icons";
 import VoucherPickerModal from "./VoucherPickerModal";
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Trash2,
   Plus,
   Minus,
-  ShoppingCart,
-  Tag,
-  Utensils,
   ShoppingBag,
+  Tag,
+  UtensilsCrossed,
   Ticket,
   Check,
   X,
   Sparkles,
   ArrowRight,
+  AlertCircle,
+  CheckCircle2,
+  ReceiptText,
+  PauseCircle,
+  PlayCircle,
+  Clock3,
+  MessageSquarePlus,
 } from "lucide-react";
+import { toast } from "sonner";
+
+const KITCHEN_NOTE_CHIPS = [
+  "Tidak Pedas",
+  "Pedas Sedang",
+  "Sambal Pisah",
+  "Es Sedikit",
+  "Tanpa Sayur",
+];
 
 interface CartSectionProps {
   onOpenPaymentModal: () => void;
@@ -38,14 +52,20 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
     discountType,
     discountValue,
     appliedVoucher,
+    heldOrders,
     setCustomerName,
     setOrderType,
     setTableNumber,
     setDiscount,
     setVoucher,
     updateQty,
+    updateNotes,
     removeItem,
     clearCart,
+    hydrateHeldOrders,
+    holdCurrentOrder,
+    resumeHeldOrder,
+    deleteHeldOrder,
     getSubtotal,
     getDiscountAmount,
     getTotal,
@@ -56,10 +76,57 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
   const [voucherSuccess, setVoucherSuccess] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [isVoucherPickerOpen, setIsVoucherPickerOpen] = useState(false);
+  const [showHeldDrawer, setShowHeldDrawer] = useState(false);
+  const [editingNoteLineId, setEditingNoteLineId] = useState<string | null>(
+    null
+  );
+
+  const itemsListRef = useRef<HTMLDivElement>(null);
+  const prevItemCountRef = useRef<number>(items.length);
 
   const subtotal = getSubtotal();
   const discountAmount = getDiscountAmount();
   const total = getTotal();
+  const totalQty = items.reduce((acc, it) => acc + it.qty, 0);
+
+  // Hydrate persisted held bills asynchronously (React 19 Compiler compliant)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      hydrateHeldOrders();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [hydrateHeldOrders]);
+
+  // Auto-scroll independent bill list smoothly whenever a new item is added
+  useEffect(() => {
+    if (items.length > prevItemCountRef.current && itemsListRef.current) {
+      itemsListRef.current.scrollTo({
+        top: itemsListRef.current.scrollHeight,
+        behavior: "smooth",
+      });
+    }
+    prevItemCountRef.current = items.length;
+  }, [items.length]);
+
+  const handleHoldBill = () => {
+    const held = holdCurrentOrder();
+    if (held) {
+      setShowHeldDrawer(false);
+      toast.success(`Bill "${held.label}" disimpan sementara`, {
+        description: `${held.itemCount} porsi • Rp ${held.total.toLocaleString(
+          "id-ID"
+        )}`,
+      });
+    }
+  };
+
+  const handleResumeHeld = (heldId: string) => {
+    const resumed = resumeHeldOrder(heldId);
+    if (resumed) {
+      setShowHeldDrawer(false);
+      toast.success(`Bill "${resumed.label}" dipanggil kembali`);
+    }
+  };
 
   const handleClaimVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,6 +151,7 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
         setVoucher(data.voucher, data.discountAmount);
         setVoucherSuccess(data.message);
         setVoucherCodeInput("");
+        toast.success(`Voucher ${data.voucher.code} diterapkan`);
       } else {
         setVoucherError(data.message || "Voucher tidak valid.");
       }
@@ -94,269 +162,487 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
     }
   };
 
-  const handleSelectVoucherFromPicker = (voucher: Voucher, calculatedDiscountAmount: number) => {
+  const handleSelectVoucherFromPicker = (
+    voucher: Voucher,
+    calculatedDiscountAmount: number
+  ) => {
     setVoucher(voucher, calculatedDiscountAmount);
-    setVoucherSuccess(`Voucher ${voucher.code} berhasil digunakan!`);
+    setVoucherSuccess(`Voucher ${voucher.code} aktif`);
     setVoucherError("");
+    toast.success(`Voucher ${voucher.code} diterapkan`);
   };
 
   const handleRemoveVoucher = () => {
     setVoucher(null);
     setVoucherSuccess("");
     setVoucherError("");
+    toast.info("Voucher dilepas dari pesanan");
+  };
+
+  const appendNoteChip = (lineId: string, currentNotes: string | undefined, chip: string) => {
+    const trimmed = (currentNotes || "").trim();
+    if (trimmed.toLowerCase().includes(chip.toLowerCase())) return;
+    const next = trimmed ? `${trimmed}, ${chip}` : chip;
+    updateNotes(lineId, next);
   };
 
   return (
-    <Card className="flex flex-col h-full rounded-2xl border-border shadow-xs overflow-hidden transition-colors bg-card">
-      {/* Header Cart */}
-      <CardHeader className="p-3.5 sm:p-4 border-b border-border bg-muted/40 flex-row items-center justify-between space-y-0">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-primary/10 text-primary">
-            <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
+    <div className="flex flex-col h-full min-h-0 rounded-2xl lg:rounded-3xl border border-border-warm bg-surface-card shadow-ambient overflow-hidden transition-colors">
+      {/* Pinned Top Header — Warm Grounded Surface */}
+      <div className="px-4 py-3 bg-[#FAF6F1] dark:bg-[#221D19] border-b border-border-warm flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <ReceiptText className="w-4 h-4" strokeWidth={1.9} />
           </div>
+          <div className="min-w-0">
+            <h2 className="font-heading text-sm font-bold text-ink-primary leading-tight truncate">
+              Struk Pesanan
+            </h2>
+            <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
+              {items.length} menu • {totalQty} porsi
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {heldOrders.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHeldDrawer((prev) => !prev)}
+              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer tabular-nums ${
+                showHeldDrawer
+                  ? "bg-[#181412] text-white border-[#181412] dark:bg-brand-500 dark:border-brand-500"
+                  : "bg-gold-50 text-gold-700 border-gold-200 hover:bg-gold-100/70 dark:bg-gold-600/15 dark:text-gold-100 dark:border-gold-500/30"
+              }`}
+              title="Lihat bill yang sedang ditahan"
+            >
+              <Clock3 className="w-3.5 h-3.5" strokeWidth={1.9} />
+              <span>Tertahan ({heldOrders.length})</span>
+            </button>
+          )}
+
+          {items.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={handleHoldBill}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-secondary hover:text-ink-primary bg-surface-card hover:bg-surface-muted border border-border-warm px-2.5 py-1.5 rounded-xl transition-colors cursor-pointer"
+                title="Tahan bill sementara (Park Order)"
+              >
+                <PauseCircle className="w-3.5 h-3.5 text-gold-600" strokeWidth={1.9} />
+                <span className="hidden sm:inline">Tahan</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  clearCart();
+                  toast.info("Keranjang dikosongkan");
+                }}
+                className="inline-flex items-center justify-center w-8 h-8 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer"
+                title="Kosongkan struk"
+              >
+                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Collapsible Held Bills Panel */}
+      <AnimatePresence initial={false}>
+        {showHeldDrawer && heldOrders.length > 0 && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-b border-border-warm bg-gold-50/50 dark:bg-gold-600/10 shrink-0"
+          >
+            <div className="p-3 space-y-2 max-h-48 overflow-y-auto">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-200">
+                  Antrean Bill Tertahan ({heldOrders.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowHeldDrawer(false)}
+                  className="text-ink-muted hover:text-ink-primary cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {heldOrders.map((h) => (
+                <div
+                  key={h.id}
+                  className="bg-surface-card p-2.5 rounded-xl border border-border-warm flex items-center justify-between gap-2 shadow-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-heading text-xs font-bold text-ink-primary truncate">
+                      {h.label}
+                    </p>
+                    <p className="text-[10.5px] text-ink-muted tabular-nums">
+                      {h.itemCount} porsi • Rp {h.total.toLocaleString("id-ID")} •{" "}
+                      {new Date(h.heldAt).toLocaleTimeString("id-ID", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleResumeHeld(h.id)}
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      <PlayCircle className="w-3 h-3" />
+                      <span>Lanjutkan</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteHeldOrder(h.id);
+                        toast.info(`Bill "${h.label}" dihapus`);
+                      }}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Hapus bill tertahan"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Pinned Customer & Service Controls */}
+      <div className="px-4 py-2.5 bg-surface-card border-b border-border-warm space-y-2 shrink-0">
+        <div className="grid grid-cols-2 gap-2">
           <div>
-            <CardTitle className="text-sm sm:text-base font-bold text-foreground">
-              Keranjang Pesanan
-            </CardTitle>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                {items.length} jenis
-              </Badge>
-              <span className="text-[11px] text-muted-foreground">
-                ({items.reduce((acc, it) => acc + it.qty, 0)} porsi)
-              </span>
+            <label className="block text-[10.5px] font-semibold text-ink-secondary mb-1">
+              Nama Pelanggan
+            </label>
+            <Input
+              type="text"
+              placeholder="Pelanggan / Meja"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              className="h-8 text-xs font-medium bg-surface-canvas border-border-warm rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10.5px] font-semibold text-ink-secondary mb-1">
+              Tipe Pesanan
+            </label>
+            <div className="grid grid-cols-2 bg-surface-muted p-0.5 rounded-xl border border-border-warm h-8">
+              <button
+                type="button"
+                onClick={() => setOrderType("dine-in")}
+                className={`flex items-center justify-center gap-1 rounded-[10px] text-[11px] font-semibold transition-all cursor-pointer ${
+                  orderType === "dine-in"
+                    ? "bg-[#181412] text-white dark:bg-brand-500 shadow-xs"
+                    : "text-ink-secondary hover:text-ink-primary"
+                }`}
+              >
+                <UtensilsCrossed className="w-3 h-3" strokeWidth={1.85} />
+                <span>Dine-In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrderType("takeaway")}
+                className={`flex items-center justify-center gap-1 rounded-[10px] text-[11px] font-semibold transition-all cursor-pointer ${
+                  orderType === "takeaway"
+                    ? "bg-[#181412] text-white dark:bg-brand-500 shadow-xs"
+                    : "text-ink-secondary hover:text-ink-primary"
+                }`}
+              >
+                <ShoppingBag className="w-3 h-3" strokeWidth={1.85} />
+                <span>Bungkus</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {items.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={clearCart}
-            className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-2.5 gap-1.5 cursor-pointer rounded-lg"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Kosongkan</span>
-          </Button>
-        )}
-      </CardHeader>
-
-      {/* Customer & Order Type Selector */}
-      <div className="p-3 sm:p-3.5 bg-muted/20 border-b border-border grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-        {/* Customer Name */}
-        <div>
-          <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-            Nama Pemesan
-          </label>
-          <Input
-            type="text"
-            placeholder="misal: Pelanggan 1 / Meja 05"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            className="h-8 text-xs font-medium bg-background border-input rounded-lg"
-          />
-        </div>
-
-        {/* Order Type Tabs Selector */}
-        <div>
-          <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-            Tipe Pesanan
-          </label>
-          <Tabs
-            value={orderType}
-            onValueChange={(val) => setOrderType(val as "dine-in" | "takeaway")}
-            className="w-full"
-          >
-            <TabsList className="grid grid-cols-2 w-full h-8 p-0.5 bg-muted rounded-lg">
-              <TabsTrigger
-                value="dine-in"
-                className="text-[11px] font-semibold flex items-center justify-center gap-1.5 py-1 rounded-md"
-              >
-                <Utensils className="w-3 h-3" />
-                <span>Dine-In</span>
-              </TabsTrigger>
-              <TabsTrigger
-                value="takeaway"
-                className="text-[11px] font-semibold flex items-center justify-center gap-1.5 py-1 rounded-md"
-              >
-                <ShoppingBag className="w-3 h-3" />
-                <span>Bungkus</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-
-        {/* Table Number (If Dine-In) */}
         {orderType === "dine-in" && (
-          <div className="sm:col-span-2 pt-1 flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">
-              No. Meja:
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[11px] font-medium text-ink-secondary">
+              Nomor Meja
             </span>
             <Input
               type="text"
               placeholder="01"
               value={tableNumber}
               onChange={(e) => setTableNumber(e.target.value)}
-              className="w-20 h-7 text-center font-bold text-xs bg-background border-input rounded-lg"
+              className="w-24 h-7 text-center font-semibold text-xs bg-surface-canvas border-border-warm rounded-xl tabular-nums"
             />
           </div>
         )}
       </div>
 
-      {/* Cart Item List */}
-      <CardContent className="flex-1 overflow-y-auto p-3 space-y-2.5">
+      {/* Independent Scrollable Items Area — Strictly Constrained */}
+      <div
+        ref={itemsListRef}
+        className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-surface-canvas/55"
+      >
         {items.length === 0 ? (
-          <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-muted-foreground p-6 text-center">
-            <div className="p-4 rounded-full bg-muted/60 mb-3">
-              <ShoppingCart className="w-8 h-8 stroke-1 text-muted-foreground/60" />
+          <div className="h-full min-h-[150px] flex flex-col items-center justify-center text-center px-4 py-4">
+            <div className="w-12 h-12 rounded-2xl bg-surface-card border border-border-warm shadow-soft-card flex items-center justify-center text-brand-500 mb-3">
+              <ShoppingBag className="w-5 h-5" strokeWidth={1.75} />
             </div>
-            <p className="text-sm font-semibold text-foreground">Keranjang Masih Kosong</p>
-            <p className="text-xs text-muted-foreground mt-1 max-w-[200px]">
-              Klik menu di sebelah kiri untuk menambah item ke pesanan
+            <p className="font-heading text-sm font-bold text-ink-primary">
+              Kasir Siap Menerima Pesanan
             </p>
+            <p className="text-xs text-ink-muted mt-1 max-w-[240px] leading-relaxed">
+              Ketuk kartu menu di panel kiri untuk menambahkan item, varian, atau
+              gunakan <kbd className="px-1 py-0.5 rounded bg-surface-card border border-border-warm font-mono text-[10px]">/</kbd> untuk cari cepat.
+            </p>
+
+            {/* Quick Resume Held Bills directly inside Empty State */}
+            {heldOrders.length > 0 && (
+              <div className="w-full mt-4 pt-3 border-t border-border-warm text-left space-y-1.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-200 flex items-center gap-1">
+                  <Clock3 className="w-3 h-3" />
+                  Panggil Bill Tertahan ({heldOrders.length})
+                </span>
+                {heldOrders.slice(0, 2).map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => handleResumeHeld(h.id)}
+                    className="w-full bg-surface-card hover:border-brand-300 p-2.5 rounded-xl border border-border-warm flex items-center justify-between gap-2 transition-all cursor-pointer shadow-xs text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-heading text-xs font-bold text-ink-primary truncate">
+                        {h.label}
+                      </p>
+                      <p className="text-[10.5px] text-ink-muted tabular-nums">
+                        {h.itemCount} porsi • Rp {h.total.toLocaleString("id-ID")}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-semibold text-brand-600 shrink-0 inline-flex items-center gap-1">
+                      <PlayCircle className="w-3.5 h-3.5" />
+                      Buka
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
-          items.map((item) => {
-            const lineId = item.id || item.menuItem.id;
-            const addOnsExtra = (item.selectedAddOns || []).reduce((s, a) => s + (a.price || 0), 0);
-            const unitPrice = Number(item.menuItem.price) + addOnsExtra;
+          <AnimatePresence initial={false}>
+            {items.map((item) => {
+              const lineId = item.id || item.menuItem.id;
+              const addOnsExtra = (item.selectedAddOns || []).reduce(
+                (s, a) => s + (a.price || 0),
+                0
+              );
+              const unitPrice = Number(item.menuItem.price) + addOnsExtra;
+              const lineTotal = unitPrice * item.qty;
+              const isEditingNote = editingNoteLineId === lineId;
 
-            return (
-              <div
-                key={lineId}
-                className="group bg-card/80 hover:bg-muted/40 p-2.5 rounded-xl border border-border flex items-center justify-between gap-2.5 transition-all shadow-xs"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  {item.menuItem.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.menuItem.imageUrl}
-                      alt={item.menuItem.name}
-                      className="w-10 h-10 rounded-lg object-cover shrink-0 border border-border/80"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-lg bg-muted/80 border border-border flex items-center justify-center text-lg shrink-0">
-                      {item.menuItem.category === "Makanan"
-                        ? "🍽️"
-                        : item.menuItem.category === "Minuman"
-                        ? "🥤"
-                        : "🍟"}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-foreground text-xs truncate leading-tight">
-                      {item.menuItem.name}
-                    </h4>
+              return (
+                <motion.div
+                  key={lineId}
+                  layout
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="group bg-surface-card hover:border-brand-200 p-2.5 rounded-2xl border border-border-warm shadow-xs space-y-2 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      {item.menuItem.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.menuItem.imageUrl}
+                          alt={item.menuItem.name}
+                          className="w-10 h-10 rounded-xl object-cover shrink-0 border border-border-warm"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-xl bg-surface-muted border border-border-warm flex items-center justify-center text-ink-muted shrink-0">
+                          <CategoryIcon
+                            category={item.menuItem.category}
+                            className="w-4 h-4"
+                            strokeWidth={1.85}
+                          />
+                        </div>
+                      )}
 
-                    {/* Add-On Chips Display */}
-                    {item.selectedAddOns && item.selectedAddOns.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {item.selectedAddOns.map((addon) => (
-                          <Badge
-                            key={addon.id}
-                            variant="secondary"
-                            className="text-[9.5px] px-1.5 py-0 font-medium bg-primary/10 text-primary border-primary/20"
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-heading font-semibold text-ink-primary text-xs truncate leading-snug">
+                          {item.menuItem.name}
+                        </h4>
+
+                        {item.selectedAddOns && item.selectedAddOns.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {item.selectedAddOns.map((addon) => (
+                              <span
+                                key={addon.id}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-brand-50 text-brand-600 border border-brand-100 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/25"
+                              >
+                                + {addon.name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {item.notes && !isEditingNote && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingNoteLineId(lineId)}
+                            className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gold-50 dark:bg-gold-600/15 text-gold-700 dark:text-gold-200 border border-gold-200/70 text-[10px] font-medium max-w-full truncate cursor-pointer"
                           >
-                            + {addon.name}
-                          </Badge>
+                            <span className="truncate">Catatan: {item.notes}</span>
+                          </button>
+                        )}
+
+                        <div className="mt-1 flex items-center gap-1.5 text-[11px] tabular-nums">
+                          <span className="font-semibold text-ink-primary">
+                            Rp {lineTotal.toLocaleString("id-ID")}
+                          </span>
+                          {item.qty > 1 && (
+                            <span className="text-[10px] text-ink-muted">
+                              (@ Rp {unitPrice.toLocaleString("id-ID")})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stepper + Note + Delete */}
+                    <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingNoteLineId(isEditingNote ? null : lineId)
+                        }
+                        className={`w-7 h-7 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                          isEditingNote || item.notes
+                            ? "text-gold-600 bg-gold-50 dark:bg-gold-600/15"
+                            : "text-ink-muted hover:text-ink-primary hover:bg-surface-muted"
+                        }`}
+                        title="Catatan dapur (level pedas / request)"
+                      >
+                        <MessageSquarePlus className="w-3.5 h-3.5" strokeWidth={1.85} />
+                      </button>
+
+                      <div className="flex items-center border border-border-warm rounded-xl bg-surface-canvas overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => updateQty(lineId, item.qty - 1)}
+                          className="w-7 h-7 flex items-center justify-center hover:bg-surface-muted text-ink-primary transition-colors cursor-pointer"
+                          title="Kurangi jumlah"
+                        >
+                          <Minus className="w-3 h-3" strokeWidth={2.2} />
+                        </button>
+                        <span className="w-6 text-center text-xs font-bold text-ink-primary tabular-nums">
+                          {item.qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateQty(lineId, item.qty + 1)}
+                          className="w-7 h-7 flex items-center justify-center hover:bg-surface-muted text-ink-primary transition-colors cursor-pointer"
+                          title="Tambah jumlah"
+                        >
+                          <Plus className="w-3 h-3" strokeWidth={2.2} />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeItem(lineId)}
+                        className="w-7 h-7 flex items-center justify-center text-ink-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-colors cursor-pointer"
+                        title="Hapus item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Inline Kitchen Note Editor + Quick Chips */}
+                  {isEditingNote && (
+                    <div className="pt-2 border-t border-border-warm/70 space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          type="text"
+                          placeholder="Catatan dapur (misal: sambal pisah)..."
+                          value={item.notes || ""}
+                          onChange={(e) => updateNotes(lineId, e.target.value)}
+                          className="h-7 text-[11px] bg-surface-canvas border-border-warm rounded-lg flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditingNoteLineId(null)}
+                          className="h-7 px-2.5 rounded-lg bg-[#181412] dark:bg-brand-500 text-white text-[10.5px] font-semibold cursor-pointer"
+                        >
+                          Selesai
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {KITCHEN_NOTE_CHIPS.map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => appendNoteChip(lineId, item.notes, chip)}
+                            className="px-2 py-0.5 rounded-md bg-surface-muted hover:bg-brand-50 hover:text-brand-600 border border-border-warm text-[10px] font-medium text-ink-secondary transition-colors cursor-pointer"
+                          >
+                            + {chip}
+                          </button>
                         ))}
                       </div>
-                    )}
-
-                    <div className="mt-0.5 text-[11px] text-muted-foreground font-mono font-medium">
-                      Rp {unitPrice.toLocaleString("id-ID")}
                     </div>
-                  </div>
-                </div>
-
-                {/* Quantity Controls */}
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="flex items-center border border-border rounded-lg bg-background overflow-hidden shadow-xs">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(lineId, item.qty - 1)}
-                      className="w-7 h-7 flex items-center justify-center hover:bg-muted text-foreground transition-colors active:scale-95 cursor-pointer"
-                      title="Kurangi jumlah"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="w-6 text-center text-xs font-bold text-foreground font-mono">
-                      {item.qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(lineId, item.qty + 1)}
-                      className="w-7 h-7 flex items-center justify-center hover:bg-muted text-foreground transition-colors active:scale-95 cursor-pointer"
-                      title="Tambah jumlah"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeItem(lineId)}
-                    className="w-7 h-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg cursor-pointer"
-                    title="Hapus menu dari keranjang"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              </div>
-            );
-          })
+                  )}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         )}
-      </CardContent>
+      </div>
 
-      {/* Digital Voucher Claim Section */}
-      <div className="p-3 bg-muted/30 border-t border-border space-y-2">
+      {/* Pinned Voucher Strip */}
+      <div className="px-4 py-2 bg-surface-card border-t border-border-warm space-y-1.5 shrink-0">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-            <Ticket className="w-3.5 h-3.5 text-amber-500" /> Voucher Diskon
+          <span className="text-[11px] font-semibold text-ink-secondary flex items-center gap-1.5">
+            <Ticket className="w-3.5 h-3.5 text-brand-500" strokeWidth={1.85} />
+            Voucher Promo
           </span>
 
-          <div className="flex items-center gap-2">
-            {!appliedVoucher && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsVoucherPickerOpen(true)}
-                className="h-7 text-[11px] font-semibold gap-1 rounded-lg border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
-              >
-                <Sparkles className="w-3 h-3 text-amber-500" /> Pilih (1-Click)
-              </Button>
-            )}
-            {appliedVoucher && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleRemoveVoucher}
-                className="h-6 text-[10px] text-destructive hover:text-destructive hover:bg-destructive/10 px-1.5 gap-0.5 cursor-pointer"
-              >
-                <X className="w-3 h-3" /> Lepas
-              </Button>
-            )}
-          </div>
+          {!appliedVoucher ? (
+            <button
+              type="button"
+              onClick={() => setIsVoucherPickerOpen(true)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-600 hover:text-brand-700 cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3" strokeWidth={2} />
+              <span>Pilih Voucher</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleRemoveVoucher}
+              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+            >
+              <X className="w-3 h-3" strokeWidth={2} />
+              <span>Lepas</span>
+            </button>
+          )}
         </div>
 
         {appliedVoucher ? (
-          <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="p-1 bg-emerald-600 text-white rounded-md">
-                <Check className="w-3.5 h-3.5 stroke-[3]" />
+          <div className="bg-forest-50 dark:bg-forest-700/20 border border-forest-200 dark:border-forest-600/40 px-2.5 py-1.5 rounded-xl flex items-center justify-between">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-5 h-5 rounded-full bg-forest-600 text-white flex items-center justify-center shrink-0">
+                <Check className="w-3 h-3" strokeWidth={2.5} />
               </div>
-              <div>
-                <span className="font-mono font-bold text-xs text-foreground block">
-                  {appliedVoucher.code}
-                </span>
-                <span className="text-[10px] text-muted-foreground font-medium">
-                  {appliedVoucher.title}
-                </span>
-              </div>
+              <span className="font-mono font-bold text-[11px] text-forest-700 dark:text-forest-100 truncate">
+                {appliedVoucher.code}
+              </span>
             </div>
-            <span className="text-xs font-mono font-extrabold text-emerald-600 dark:text-emerald-400">
+            <span className="text-xs font-bold tabular-nums text-forest-600 dark:text-forest-200 shrink-0 ml-2">
               -Rp {discountAmount.toLocaleString("id-ID")}
             </span>
           </div>
@@ -364,16 +650,16 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
           <form onSubmit={handleClaimVoucher} className="flex gap-1.5">
             <Input
               type="text"
-              placeholder="Ketik kode promo voucher..."
+              placeholder="Kode voucher..."
               value={voucherCodeInput}
               onChange={(e) => setVoucherCodeInput(e.target.value)}
-              className="flex-1 h-8 text-xs uppercase font-mono font-bold bg-background border-input rounded-lg"
+              className="flex-1 h-8 text-xs uppercase font-mono font-semibold bg-surface-canvas border-border-warm rounded-xl"
             />
             <Button
               type="submit"
               size="sm"
               disabled={claiming || !voucherCodeInput.trim()}
-              className="h-8 text-xs font-bold px-3 rounded-lg cursor-pointer"
+              className="h-8 text-xs font-semibold px-3 rounded-xl bg-[#181412] hover:bg-[#2E2723] text-white dark:bg-brand-500 dark:hover:bg-brand-600 cursor-pointer"
             >
               {claiming ? "..." : "Klaim"}
             </Button>
@@ -381,23 +667,26 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
         )}
 
         {voucherError && (
-          <p className="text-[11px] font-medium text-destructive animate-in fade-in">
-            ⚠️ {voucherError}
+          <p className="text-[11px] font-medium text-rose-600 flex items-center gap-1">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            <span>{voucherError}</span>
           </p>
         )}
-        {voucherSuccess && (
-          <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 animate-in fade-in">
-            🎉 {voucherSuccess}
+        {voucherSuccess && !appliedVoucher && (
+          <p className="text-[11px] font-medium text-forest-600 flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            <span>{voucherSuccess}</span>
           </p>
         )}
       </div>
 
-      {/* Cart Footer Calculations & Payment Action */}
-      <CardFooter className="p-3.5 sm:p-4 bg-muted/40 border-t border-border flex flex-col space-y-3">
-        {/* Manual Discount Row */}
-        <div className="w-full flex items-center justify-between gap-2 text-xs">
-          <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
-            <Tag className="w-3.5 h-3.5 text-amber-500" /> Diskon Manual
+      {/* Pinned Bottom Checkout Footer — Warm Grounded Surface */}
+      <div className="px-4 py-3 bg-[#FAF6F1] dark:bg-[#221D19] border-t border-border-warm space-y-2.5 shrink-0">
+        {/* Manual Discount */}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-ink-secondary flex items-center gap-1.5 font-medium">
+            <Tag className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.85} />
+            Diskon Manual
           </span>
           <div className="flex items-center gap-1.5">
             <select
@@ -406,7 +695,7 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
                 const val = e.target.value as "percent" | "fixed" | "";
                 setDiscount(val || null, discountValue);
               }}
-              className="h-7 bg-background border border-input text-foreground text-xs rounded-lg px-2 py-0.5 outline-none font-medium transition-colors"
+              className="h-7 bg-surface-card border border-border-warm text-ink-primary text-[11px] rounded-lg px-2 outline-none font-medium cursor-pointer"
             >
               <option value="">Tidak ada</option>
               <option value="percent">% Persen</option>
@@ -417,65 +706,73 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
                 type="number"
                 placeholder="0"
                 value={discountValue || ""}
-                onChange={(e) => setDiscount(discountType, Number(e.target.value))}
-                className="w-16 h-7 bg-background border-input text-foreground text-xs rounded-lg px-2 py-0.5 font-mono text-center font-bold"
+                onChange={(e) =>
+                  setDiscount(discountType, Number(e.target.value))
+                }
+                className="w-16 h-7 bg-surface-card border-border-warm text-ink-primary text-xs rounded-lg px-2 text-center font-semibold tabular-nums"
               />
             )}
           </div>
         </div>
 
-        {/* Financial Breakdown */}
-        <div className="w-full space-y-1.5 text-xs border-t border-border/80 pt-2.5 text-muted-foreground">
-          <div className="flex justify-between">
+        {/* Totals */}
+        <div className="space-y-1 text-xs pt-2 border-t border-border-warm">
+          <div className="flex justify-between text-ink-secondary">
             <span>Subtotal</span>
-            <span className="font-mono text-foreground font-medium">
+            <span className="font-medium text-ink-primary tabular-nums">
               Rp {subtotal.toLocaleString("id-ID")}
             </span>
           </div>
 
           {discountAmount > 0 && (
-            <div className="flex justify-between text-amber-600 dark:text-amber-400 font-medium">
-              <span>Diskon ({appliedVoucher ? `Voucher ${appliedVoucher.code}` : "Manual"})</span>
-              <span className="font-mono font-bold">
-                - Rp {discountAmount.toLocaleString("id-ID")}
+            <div className="flex justify-between text-forest-600 dark:text-forest-200 font-medium">
+              <span>
+                Diskon ({appliedVoucher ? appliedVoucher.code : "Manual"})
+              </span>
+              <span className="font-semibold tabular-nums">
+                -Rp {discountAmount.toLocaleString("id-ID")}
               </span>
             </div>
           )}
 
-          <Separator className="my-1.5" />
+          <Separator className="my-1.5 bg-border-warm" />
 
-          <div className="flex justify-between items-center text-sm font-bold text-foreground pt-0.5">
-            <span>Total Tagihan</span>
-            <span className="font-mono text-base font-extrabold text-primary">
+          <div className="flex justify-between items-baseline">
+            <span className="font-heading text-sm font-bold text-ink-primary">
+              Total Tagihan
+            </span>
+            <span className="font-heading text-lg font-extrabold text-brand-600 dark:text-brand-400 tabular-nums">
               Rp {total.toLocaleString("id-ID")}
             </span>
           </div>
         </div>
 
-        {/* Submit Payment Button */}
+        {/* Always-Visible Primary Payment CTA with F2 Shortcut Hint */}
         <Button
           disabled={items.length === 0}
           onClick={onOpenPaymentModal}
           size="lg"
-          className="w-full h-12 text-sm font-bold rounded-xl shadow-md transition-all active:scale-[0.99] flex items-center justify-between px-4 cursor-pointer"
+          className="w-full h-11 text-sm font-bold rounded-xl bg-brand-500 hover:bg-brand-600 text-white shadow-[0_6px_18px_rgba(200,67,27,0.28)] transition-all active:scale-[0.99] flex items-center justify-between px-4 cursor-pointer disabled:opacity-45 disabled:shadow-none"
         >
           <span className="flex items-center gap-1.5">
-            Bayar Sekarang
-            <ArrowRight className="w-4 h-4" />
+            Proses Pembayaran
+            <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/15 text-[10px] font-mono font-semibold text-white/90">
+              F2
+            </kbd>
+            <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
           </span>
-          <span className="font-mono bg-primary-foreground/20 text-primary-foreground px-2.5 py-1 rounded-lg text-xs font-extrabold tracking-tight">
+          <span className="bg-white/15 px-2.5 py-0.5 rounded-lg text-xs font-bold tabular-nums">
             Rp {total.toLocaleString("id-ID")}
           </span>
         </Button>
-      </CardFooter>
+      </div>
 
-      {/* 1-Click Voucher Picker Modal */}
       <VoucherPickerModal
         isOpen={isVoucherPickerOpen}
         subtotal={subtotal}
         onClose={() => setIsVoucherPickerOpen(false)}
         onSelectVoucher={handleSelectVoucherFromPicker}
       />
-    </Card>
+    </div>
   );
 }

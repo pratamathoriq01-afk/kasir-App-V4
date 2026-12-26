@@ -43,7 +43,7 @@ export const prisma = new Proxy({} as PrismaClient, {
   get(_target, prop) {
     const instance = getPrisma();
     if (!instance) return undefined;
-    const value = (instance as any)[prop];
+    const value = (instance as unknown as Record<PropertyKey, unknown>)[prop];
     return typeof value === "function" ? value.bind(instance) : value;
   },
 });

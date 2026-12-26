@@ -1,106 +1,156 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { ShoppingCart, UtensilsCrossed, BarChart3, Printer } from "lucide-react";
-import { printerManager } from "@/lib/printer/printer-manager";
-import PrinterModal from "@/components/PrinterModal";
+import { LayoutGrid, UtensilsCrossed, BarChart3, Bell } from "lucide-react";
 
 export default function BottomNav() {
   const pathname = usePathname();
-  const [isPrinterModalOpen, setIsPrinterModalOpen] = useState<boolean>(false);
-  const [printerStatus, setPrinterStatus] = useState(() => printerManager.getPrinterStatus());
+  const router = useRouter();
+  const [onlineBadge, setOnlineBadge] = useState<{
+    newCount: number;
+    totalCount: number;
+  }>({ newCount: 0, totalCount: 0 });
 
   useEffect(() => {
-    const checkPrinter = () => {
-      setPrinterStatus(printerManager.getPrinterStatus());
+    const handleBadgeUpdate = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ newCount: number; totalCount: number }>
+      ).detail;
+      if (detail) {
+        setOnlineBadge(detail);
+      }
     };
-    checkPrinter();
-    const interval = setInterval(checkPrinter, 2000);
-    return () => clearInterval(interval);
+    window.addEventListener("kn-online-orders-count", handleBadgeUpdate);
+    return () =>
+      window.removeEventListener("kn-online-orders-count", handleBadgeUpdate);
   }, []);
+
+  const handleOpenOnlineOrders = () => {
+    if (pathname === "/kasir" || pathname === "/") {
+      window.dispatchEvent(new CustomEvent("kn-open-online-orders"));
+    } else {
+      router.push("/kasir?orders=1");
+    }
+  };
 
   const navItems = [
     {
       href: "/kasir",
       label: "Kasir",
-      icon: ShoppingCart,
+      icon: LayoutGrid,
     },
     {
       href: "/menu",
-      label: "Kelola Menu",
+      label: "Menu",
       icon: UtensilsCrossed,
     },
     {
       href: "/laporan",
-      label: "Laporan & AI",
+      label: "Laporan",
       icon: BarChart3,
     },
   ];
 
   return (
-    <>
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border shadow-lg transition-colors">
-        <div className="flex items-center justify-around h-15 px-2">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href || pathname.startsWith(item.href);
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface-card/95 backdrop-blur-md border-t border-border-warm shadow-ambient transition-colors pb-[env(safe-area-inset-bottom)]">
+      <div className="flex items-center justify-around h-16 px-2">
+        {/* Kasir */}
+        {navItems.slice(0, 1).map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            pathname === item.href || pathname.startsWith(item.href);
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={true}
-                className={`flex flex-col items-center justify-center flex-1 py-1 gap-0.5 text-[11px] font-bold transition-all active:scale-95 cursor-pointer ${
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={true}
+              className={`flex flex-col items-center justify-center flex-1 py-1 gap-1 text-[11px] font-semibold transition-all active:scale-95 cursor-pointer ${
+                isActive
+                  ? "text-brand-600 dark:text-brand-400"
+                  : "text-ink-muted hover:text-ink-primary"
+              }`}
+            >
+              <div
+                className={`px-3 py-1 rounded-xl transition-all ${
                   isActive
-                    ? "text-primary dark:text-primary font-black"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-brand-50 dark:bg-brand-500/15 text-brand-500"
+                    : ""
                 }`}
               >
-                <div
-                  className={`p-1.5 rounded-xl transition-all ${
-                    isActive
-                      ? "bg-primary/10 dark:bg-primary/20 text-primary dark:text-primary shadow-xs"
-                      : ""
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                </div>
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
+                <Icon
+                  className="w-[18px] h-[18px]"
+                  strokeWidth={isActive ? 2.1 : 1.85}
+                />
+              </div>
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
 
-          {/* Quick Printer Trigger on Bottom Bar */}
-          <button
-            type="button"
-            onClick={() => setIsPrinterModalOpen(true)}
-            className="flex flex-col items-center justify-center flex-1 py-1 gap-0.5 text-[11px] font-bold text-muted-foreground hover:text-foreground transition-all active:scale-95 cursor-pointer"
+        {/* Dedicated Online Orders Trigger with Live Badge (Replaces duplicate Printer button) */}
+        <button
+          type="button"
+          onClick={handleOpenOnlineOrders}
+          className={`flex flex-col items-center justify-center flex-1 py-1 gap-1 text-[11px] font-semibold transition-all active:scale-95 cursor-pointer ${
+            onlineBadge.newCount > 0
+              ? "text-brand-600 dark:text-brand-400"
+              : "text-ink-muted hover:text-ink-primary"
+          }`}
+        >
+          <div
+            className={`px-3 py-1 rounded-xl relative transition-all ${
+              onlineBadge.newCount > 0
+                ? "bg-brand-50 dark:bg-brand-500/15 text-brand-500"
+                : ""
+            }`}
           >
-            <div className="p-1.5 rounded-xl relative transition-all">
-              <Printer className="w-4 h-4 text-amber-500" />
-              <span
-                className={`absolute top-1 right-1 w-2 h-2 rounded-full ring-2 ring-background ${
-                  printerStatus.isConnected ? "bg-emerald-400 animate-pulse" : "bg-rose-500"
-                }`}
-              />
-            </div>
-            <span className={printerStatus.isConnected ? "text-emerald-500 font-extrabold" : ""}>
-              {printerStatus.isConnected ? printerStatus.activeType : "Printer"}
-            </span>
-          </button>
-        </div>
-      </div>
+            <Bell className="w-[18px] h-[18px]" strokeWidth={1.9} />
+            {onlineBadge.newCount > 0 && (
+              <span className="absolute -top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-brand-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums ring-2 ring-surface-card">
+                {onlineBadge.newCount}
+              </span>
+            )}
+          </div>
+          <span>Online</span>
+        </button>
 
-      {/* Universal Printer Modal from Bottom Nav */}
-      <PrinterModal
-        isOpen={isPrinterModalOpen}
-        onClose={() => {
-          setIsPrinterModalOpen(false);
-          setPrinterStatus(printerManager.getPrinterStatus());
-        }}
-      />
-    </>
+        {/* Menu & Laporan */}
+        {navItems.slice(1).map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            pathname === item.href || pathname.startsWith(item.href);
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={true}
+              className={`flex flex-col items-center justify-center flex-1 py-1 gap-1 text-[11px] font-semibold transition-all active:scale-95 cursor-pointer ${
+                isActive
+                  ? "text-brand-600 dark:text-brand-400"
+                  : "text-ink-muted hover:text-ink-primary"
+              }`}
+            >
+              <div
+                className={`px-3 py-1 rounded-xl transition-all ${
+                  isActive
+                    ? "bg-brand-50 dark:bg-brand-500/15 text-brand-500"
+                    : ""
+                }`}
+              >
+                <Icon
+                  className="w-[18px] h-[18px]"
+                  strokeWidth={isActive ? 2.1 : 1.85}
+                />
+              </div>
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }

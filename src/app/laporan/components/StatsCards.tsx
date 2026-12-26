@@ -1,13 +1,19 @@
 "use client";
 
-import { DollarSign, TrendingUp, Wallet, Percent, ShieldCheck } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import {
+  Banknote,
+  TrendingUp,
+  Wallet,
+  Percent,
+  ShieldCheck,
+} from "lucide-react";
 
 interface StatsCardsProps {
   totalRevenue: number;
   totalHpp: number;
   netProfit: number;
   totalTax: number;
+  transactionCount?: number;
 }
 
 export default function StatsCards({
@@ -15,87 +21,116 @@ export default function StatsCards({
   totalHpp,
   netProfit,
   totalTax,
+  transactionCount = 0,
 }: StatsCardsProps) {
-  // SAK EMKM Net Revenue (Excluding Tax)
   const netRevenue = Math.max(0, totalRevenue - totalTax);
   const marginPercentage =
     netRevenue > 0 ? Math.round((netProfit / netRevenue) * 100) : 0;
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-      {/* Omzet Netto Kedai */}
-      <Card className="p-4 space-y-2 bg-card border-border hover:border-primary/50 transition-colors">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground">Omzet Netto Kedai</span>
-          <div className="p-2 rounded-xl bg-primary/10 text-primary">
-            <DollarSign className="w-4 h-4" />
+      {/* Omzet Netto */}
+      <div className="bg-surface-card p-4 rounded-2xl border border-border-warm shadow-soft-card hover:border-brand-300 transition-colors flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-ink-muted">
+            Omzet Netto
+          </span>
+          <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-500 flex items-center justify-center shrink-0">
+            <Banknote className="w-4 h-4" strokeWidth={1.85} />
           </div>
         </div>
-        <h3 className="text-lg font-extrabold text-foreground font-mono">
-          Rp {netRevenue.toLocaleString("id-ID")}
-        </h3>
-        <span className="text-[10px] text-muted-foreground block truncate">
-          Kas masuk: Rp {totalRevenue.toLocaleString("id-ID")}
-        </span>
-      </Card>
+        <div>
+          <h3 className="font-heading text-lg sm:text-xl font-bold text-ink-primary tabular-nums truncate">
+            Rp {netRevenue.toLocaleString("id-ID")}
+          </h3>
+          <span className="text-[11px] text-ink-muted tabular-nums block truncate mt-0.5">
+            {transactionCount} transaksi • Kas Rp{" "}
+            {totalRevenue.toLocaleString("id-ID")}
+          </span>
+        </div>
+      </div>
 
       {/* Total HPP / Modal */}
-      <Card className="p-4 space-y-2 bg-card border-border hover:border-muted-foreground/30 transition-colors">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground">Total HPP / Modal</span>
-          <div className="p-2 rounded-xl bg-muted text-muted-foreground">
-            <Wallet className="w-4 h-4" />
+      <div className="bg-surface-card p-4 rounded-2xl border border-border-warm shadow-soft-card transition-colors flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-ink-muted">
+            Total HPP / Modal
+          </span>
+          <div className="w-8 h-8 rounded-xl bg-surface-muted text-ink-secondary flex items-center justify-center shrink-0">
+            <Wallet className="w-4 h-4" strokeWidth={1.85} />
           </div>
         </div>
-        <h3 className="text-lg font-extrabold text-foreground font-mono">
-          Rp {totalHpp.toLocaleString("id-ID")}
-        </h3>
-        <span className="text-[10px] text-muted-foreground block truncate">Bahan baku &amp; porsi</span>
-      </Card>
+        <div>
+          <h3 className="font-heading text-lg sm:text-xl font-bold text-ink-primary tabular-nums truncate">
+            Rp {totalHpp.toLocaleString("id-ID")}
+          </h3>
+          <span className="text-[11px] text-ink-muted block truncate mt-0.5">
+            Beban pokok bahan baku &amp; porsi
+          </span>
+        </div>
+      </div>
 
-      {/* Laba Bersih SAK EMKM */}
-      <Card className="p-4 space-y-2 bg-emerald-500/10 border-emerald-500/30 shadow-xs transition-colors">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Laba Bersih SAK EMKM</span>
-          <div className="p-2 rounded-xl bg-emerald-600 text-white shadow-xs">
-            <TrendingUp className="w-4 h-4" />
+      {/* Laba Bersih SAK EMKM (Highlighted Forest Positive Card) */}
+      <div className="bg-forest-50 dark:bg-forest-700/20 p-4 rounded-2xl border border-forest-200 dark:border-forest-600/40 shadow-soft-card transition-colors flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-forest-700 dark:text-forest-100">
+            Laba Bersih SAK EMKM
+          </span>
+          <div className="w-8 h-8 rounded-xl bg-forest-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <TrendingUp className="w-4 h-4" strokeWidth={2} />
           </div>
         </div>
-        <h3 className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono">
-          Rp {netProfit.toLocaleString("id-ID")}
-        </h3>
-        <span className="text-[10px] text-emerald-600/90 dark:text-emerald-400/80 font-medium block truncate">
-          Omzet Netto - HPP (Bebas Pajak)
-        </span>
-      </Card>
+        <div>
+          <h3 className="font-heading text-lg sm:text-xl font-extrabold text-forest-600 dark:text-forest-100 tabular-nums truncate">
+            Rp {netProfit.toLocaleString("id-ID")}
+          </h3>
+          <span className="text-[11px] text-forest-700/80 dark:text-forest-200/80 font-medium block truncate mt-0.5">
+            Omzet Netto dikurangi HPP
+          </span>
+        </div>
+      </div>
 
       {/* Margin Laba % */}
-      <Card className="p-4 space-y-2 bg-card border-border hover:border-indigo-400 transition-colors">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground">Margin Laba</span>
-          <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-            <Percent className="w-4 h-4" />
+      <div className="bg-surface-card p-4 rounded-2xl border border-border-warm shadow-soft-card transition-colors flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-ink-muted">
+            Gross Profit Margin
+          </span>
+          <div className="w-8 h-8 rounded-xl bg-gold-50 dark:bg-gold-600/20 text-gold-600 dark:text-gold-200 flex items-center justify-center shrink-0">
+            <Percent className="w-4 h-4" strokeWidth={1.85} />
           </div>
         </div>
-        <h3 className="text-lg font-extrabold text-foreground font-mono">{marginPercentage}%</h3>
-        <span className="text-[10px] text-muted-foreground block truncate">Persentase Laba Netto Usaha</span>
-      </Card>
+        <div>
+          <h3 className="font-heading text-lg sm:text-xl font-bold text-ink-primary tabular-nums">
+            {marginPercentage}%
+          </h3>
+          <span className="text-[11px] text-ink-muted block truncate mt-0.5">
+            Rasio profitabilitas usaha
+          </span>
+        </div>
+      </div>
 
       {/* Status Pajak PB1 */}
-      <Card className="p-4 space-y-2 col-span-2 lg:col-span-1 bg-card border-border hover:border-blue-400 transition-colors">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground">Pajak PB1</span>
-          <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-            <ShieldCheck className="w-4 h-4" />
+      <div className="bg-surface-card p-4 rounded-2xl border border-border-warm shadow-soft-card col-span-2 lg:col-span-1 transition-colors flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-ink-muted">
+            Kepatuhan PB1
+          </span>
+          <div className="w-8 h-8 rounded-xl bg-surface-muted text-ink-secondary flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4" strokeWidth={1.85} />
           </div>
         </div>
-        <h3 className="text-lg font-extrabold text-foreground font-mono">
-          {totalTax > 0 ? `Rp ${totalTax.toLocaleString("id-ID")}` : "0% (Bebas PB1)"}
-        </h3>
-        <span className="text-[10px] text-muted-foreground block truncate">
-          {totalTax > 0 ? "Riwayat transaksi lampau" : "UMKM Non-PKP Bebas Pajak"}
-        </span>
-      </Card>
+        <div>
+          <h3 className="font-heading text-lg sm:text-xl font-bold text-ink-primary tabular-nums truncate">
+            {totalTax > 0
+              ? `Rp ${totalTax.toLocaleString("id-ID")}`
+              : "0% Non-PKP"}
+          </h3>
+          <span className="text-[11px] text-ink-muted block truncate mt-0.5">
+            {totalTax > 0 ? "Riwayat pajak lampau" : "UMKM Bebas Pajak PB1"}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

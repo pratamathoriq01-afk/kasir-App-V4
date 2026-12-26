@@ -2,13 +2,25 @@
 
 import { useState, useEffect, useRef } from "react";
 import { MenuItem } from "@/types";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Save, Upload, ImageIcon, Sparkles, Tag, Plus, Check, Percent, Calculator, X, AlignLeft, AlertCircle, ToggleLeft, ToggleRight, CheckSquare, Square } from "lucide-react";
-import { getStoredCategories, addNewCategoryOptimistic } from "@/lib/data-service";
+import {
+  Save,
+  Upload,
+  ImageIcon,
+  Sparkles,
+  Check,
+  Calculator,
+  X,
+  AlertCircle,
+} from "lucide-react";
+import {
+  getStoredCategories,
+  addNewCategoryOptimistic,
+} from "@/lib/data-service";
+import { getCategoryIcon } from "@/lib/category-icons";
 
 interface MenuFormModalProps {
   isOpen: boolean;
@@ -17,27 +29,42 @@ interface MenuFormModalProps {
   onSave: (item: MenuItem) => void;
 }
 
-const CATEGORY_ICONS: Record<string, string> = {
-  "Menu Ayam Nyamleng": "🍗",
-  "Menu Ikan Nyamleng": "🐟",
-  "Menu Minuman": "🥤",
-  "Menu Alacarte": "🍱",
-  "Cemilan & Snack": "🍟",
-  "Paket Hemat": "📦",
-  Dessert: "🍰",
-  Makanan: "🍽️",
-  Minuman: "🥤",
-  Cemilan: "🍟",
-};
-
 const ADDON_TOGGLE_GROUPS = [
-  { id: "Pilihan Nasi", label: "Pilihan Nasi", desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi" },
-  { id: "Pilihan Sambal", label: "Pilihan Sambal", desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau" },
-  { id: "Level Pedas", label: "Level Pedas", desc: "Level 1 - Sedang, Level 2 - Pedas, Level 3 - Ekstra Pedas" },
-  { id: "Pilihan Minuman Paket", label: "Pilihan Minuman Paket", desc: "Es Teh Segar, Es Jeruk Segar, Air Mineral (Termasuk)" },
-  { id: "Level Manis", label: "Level Manis", desc: "Gula Normal, Gula Sedikit, Tanpa Gula" },
-  { id: "Level Es", label: "Level Es", desc: "Es Normal, Es Sedikit, Tanpa Es, Hangat" },
-  { id: "Ekstra Topping", label: "Ekstra Topping", desc: "Tahu, Tempe, Terong, Telur" },
+  {
+    id: "Pilihan Nasi",
+    label: "Pilihan Nasi",
+    desc: "Nasi Putih, Nasi Daun Jeruk, Tanpa Nasi",
+  },
+  {
+    id: "Pilihan Sambal",
+    label: "Pilihan Sambal",
+    desc: "Sambal Bawang, Sambal Terasi, Sambal Hijau",
+  },
+  {
+    id: "Level Pedas",
+    label: "Level Pedas",
+    desc: "Level 1 - Sedang, Level 2 - Pedas, Level 3 - Ekstra Pedas",
+  },
+  {
+    id: "Pilihan Minuman Paket",
+    label: "Pilihan Minuman Paket",
+    desc: "Es Teh Segar, Es Jeruk Segar, Air Mineral",
+  },
+  {
+    id: "Level Manis",
+    label: "Level Manis",
+    desc: "Gula Normal, Gula Sedikit, Tanpa Gula",
+  },
+  {
+    id: "Level Es",
+    label: "Level Es",
+    desc: "Es Normal, Es Sedikit, Tanpa Es, Hangat",
+  },
+  {
+    id: "Ekstra Topping",
+    label: "Ekstra Topping",
+    desc: "Tahu, Tempe, Terong, Telur",
+  },
 ];
 
 export default function MenuFormModal({
@@ -46,7 +73,7 @@ export default function MenuFormModal({
   onClose,
   onSave,
 }: MenuFormModalProps) {
-  const [availableCategories, setAvailableCategories] = useState<string[]>(() => getStoredCategories());
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Menu Ayam Nyamleng");
@@ -58,12 +85,12 @@ export default function MenuFormModal({
   const [taxPercent, setTaxPercent] = useState<number>(0);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(true);
-  const [allowedAddOnCategories, setAllowedAddOnCategories] = useState<string[]>([]);
+  const [allowedAddOnCategories, setAllowedAddOnCategories] = useState<
+    string[]
+  >([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Target Margin Percentage State
   const [targetMargin, setTargetMargin] = useState<number>(45);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,80 +98,91 @@ export default function MenuFormModal({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const cats = getStoredCategories();
-    setAvailableCategories(cats);
-    setErrorMessage(null);
-    setIsSaving(false);
+    const id = requestAnimationFrame(() => {
+      const cats = getStoredCategories();
+      setAvailableCategories(cats);
+      setErrorMessage(null);
+      setIsSaving(false);
 
-    if (itemToEdit) {
-      setName(itemToEdit.name);
-      setDescription(itemToEdit.description || "");
-      const isPreset = cats.includes(itemToEdit.category);
-      if (isPreset) {
-        setCategory(itemToEdit.category);
-        setIsCustomCategory(false);
-      } else {
-        setCategory(itemToEdit.category);
-        setIsCustomCategory(true);
-        setCustomCategoryInput(itemToEdit.category);
-      }
-      setPriceStr(new Intl.NumberFormat("id-ID").format(itemToEdit.price || 0));
-      setHppStr(new Intl.NumberFormat("id-ID").format(itemToEdit.hpp || 0));
-      setTaxPercent(itemToEdit.taxPercent ?? 0);
-      setImageUrl(itemToEdit.imageUrl || null);
-      setIsActive(itemToEdit.isActive);
-
-      if (Array.isArray(itemToEdit.allowedAddOnCategories)) {
-        setAllowedAddOnCategories(itemToEdit.allowedAddOnCategories);
-      } else {
-        // Auto default according to category
-        const catLower = itemToEdit.category.toLowerCase();
-        if (catLower.includes("paket") || itemToEdit.name.toLowerCase().includes("paket")) {
-          setAllowedAddOnCategories([
-            "Pilihan Nasi",
-            "Pilihan Sambal",
-            "Level Pedas",
-            "Pilihan Minuman Paket",
-            "Level Manis",
-            "Level Es",
-            "Ekstra Topping",
-          ]);
-        } else if (catLower.includes("minuman")) {
-          setAllowedAddOnCategories(["Level Manis", "Level Es", "Ekstra Topping"]);
+      if (itemToEdit) {
+        setName(itemToEdit.name);
+        setDescription(itemToEdit.description || "");
+        const isPreset = cats.includes(itemToEdit.category);
+        if (isPreset) {
+          setCategory(itemToEdit.category);
+          setIsCustomCategory(false);
         } else {
-          setAllowedAddOnCategories([
-            "Pilihan Nasi",
-            "Pilihan Sambal",
-            "Level Pedas",
-            "Ekstra Topping",
-          ]);
+          setCategory(itemToEdit.category);
+          setIsCustomCategory(true);
+          setCustomCategoryInput(itemToEdit.category);
         }
-      }
+        setPriceStr(new Intl.NumberFormat("id-ID").format(itemToEdit.price || 0));
+        setHppStr(new Intl.NumberFormat("id-ID").format(itemToEdit.hpp || 0));
+        setTaxPercent(itemToEdit.taxPercent ?? 0);
+        setImageUrl(itemToEdit.imageUrl || null);
+        setIsActive(itemToEdit.isActive);
 
-      const initPrice = itemToEdit.price || 0;
-      const initHpp = itemToEdit.hpp || 0;
-      if (initPrice > 0) {
-        setTargetMargin(Math.max(0, Math.round(((initPrice - initHpp) / initPrice) * 100)));
+        if (Array.isArray(itemToEdit.allowedAddOnCategories)) {
+          setAllowedAddOnCategories(itemToEdit.allowedAddOnCategories);
+        } else {
+          const catLower = itemToEdit.category.toLowerCase();
+          if (
+            catLower.includes("paket") ||
+            itemToEdit.name.toLowerCase().includes("paket")
+          ) {
+            setAllowedAddOnCategories([
+              "Pilihan Nasi",
+              "Pilihan Sambal",
+              "Level Pedas",
+              "Pilihan Minuman Paket",
+              "Level Manis",
+              "Level Es",
+              "Ekstra Topping",
+            ]);
+          } else if (catLower.includes("minuman")) {
+            setAllowedAddOnCategories([
+              "Level Manis",
+              "Level Es",
+              "Ekstra Topping",
+            ]);
+          } else {
+            setAllowedAddOnCategories([
+              "Pilihan Nasi",
+              "Pilihan Sambal",
+              "Level Pedas",
+              "Ekstra Topping",
+            ]);
+          }
+        }
+
+        const initPrice = itemToEdit.price || 0;
+        const initHpp = itemToEdit.hpp || 0;
+        if (initPrice > 0) {
+          setTargetMargin(
+            Math.max(0, Math.round(((initPrice - initHpp) / initPrice) * 100))
+          );
+        }
+      } else {
+        setName("");
+        setDescription("");
+        setCategory(cats[0] || "Menu Ayam Nyamleng");
+        setIsCustomCategory(false);
+        setCustomCategoryInput("");
+        setPriceStr("15.000");
+        setHppStr("8.000");
+        setTargetMargin(47);
+        setTaxPercent(0);
+        setImageUrl(null);
+        setIsActive(true);
+        setAllowedAddOnCategories([
+          "Pilihan Nasi",
+          "Pilihan Sambal",
+          "Level Pedas",
+          "Ekstra Topping",
+        ]);
       }
-    } else {
-      setName("");
-      setDescription("");
-      setCategory(cats[0] || "Menu Ayam Nyamleng");
-      setIsCustomCategory(false);
-      setCustomCategoryInput("");
-      setPriceStr("15.000");
-      setHppStr("8.000");
-      setTargetMargin(47);
-      setTaxPercent(0);
-      setImageUrl(null);
-      setIsActive(true);
-      setAllowedAddOnCategories([
-        "Pilihan Nasi",
-        "Pilihan Sambal",
-        "Level Pedas",
-        "Ekstra Topping",
-      ]);
-    }
+    });
+    return () => cancelAnimationFrame(id);
   }, [itemToEdit, isOpen]);
 
   const parseNumber = (val: string) => {
@@ -206,15 +244,18 @@ export default function MenuFormModal({
   const toggleAddOnCategory = (groupId: string) => {
     setAllowedAddOnCategories((prev) => {
       const cleanTarget = groupId.toLowerCase().replace(/[^\w\s]/g, "").trim();
-      const exists = prev.some((c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() === cleanTarget);
+      const exists = prev.some(
+        (c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() === cleanTarget
+      );
       if (exists) {
-        return prev.filter((c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() !== cleanTarget);
+        return prev.filter(
+          (c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() !== cleanTarget
+        );
       }
       return [...prev, groupId];
     });
   };
 
-  // Recalculate price when target margin is explicitly set by user/preset
   const handleTargetMarginChange = (marginVal: number) => {
     setTargetMargin(marginVal);
     if (marginVal < 100 && numHpp > 0) {
@@ -223,7 +264,6 @@ export default function MenuFormModal({
     }
   };
 
-  // Recalculate target margin when price input is changed directly
   const handlePriceChange = (valStr: string) => {
     const formatted = formatNumber(valStr);
     setPriceStr(formatted);
@@ -234,13 +274,15 @@ export default function MenuFormModal({
     }
   };
 
-  // Recalculate target margin when HPP input is changed directly
   const handleHppChange = (valStr: string) => {
     const formatted = formatNumber(valStr);
     setHppStr(formatted);
     const h = parseNumber(formatted);
     if (numPrice > 0) {
-      const effMargin = Math.max(0, Math.round(((numPrice - h) / numPrice) * 100));
+      const effMargin = Math.max(
+        0,
+        Math.round(((numPrice - h) / numPrice) * 100)
+      );
       setTargetMargin(effMargin);
     }
   };
@@ -250,14 +292,14 @@ export default function MenuFormModal({
     setErrorMessage(null);
 
     if (!name.trim()) {
-      setErrorMessage("⚠️ Nama Menu Produk wajib diisi!");
+      setErrorMessage("Nama Menu Produk wajib diisi.");
       if (formRef.current) formRef.current.scrollTop = 0;
       if (nameInputRef.current) nameInputRef.current.focus();
       return;
     }
 
     if (numPrice <= 0) {
-      setErrorMessage("⚠️ Harga Jual harus lebih dari Rp 0!");
+      setErrorMessage("Harga Jual harus lebih dari Rp 0.");
       return;
     }
 
@@ -265,7 +307,7 @@ export default function MenuFormModal({
 
     try {
       const finalCategory = isCustomCategory
-        ? (customCategoryInput.trim() || "Menu Alacarte")
+        ? customCategoryInput.trim() || "Menu Alacarte"
         : category;
 
       if (isCustomCategory && customCategoryInput.trim()) {
@@ -283,50 +325,55 @@ export default function MenuFormModal({
         imageUrl: imageUrl || null,
         icon: null,
         isActive,
-        allowedAddOnCategories: allowedAddOnCategories.length > 0 ? allowedAddOnCategories : null,
+        allowedAddOnCategories:
+          allowedAddOnCategories.length > 0 ? allowedAddOnCategories : null,
       };
 
       try {
         await onSave(newItem);
-      } catch (err: any) {
-        if (err?.message?.includes("exceeded the quota") || err?.name === "QuotaExceededError") {
-          console.warn("Storage quota warning caught, continuing with sanitized image data:", err);
+      } catch (err: unknown) {
+        const errObj = err instanceof Error ? err : null;
+        if (
+          errObj?.message?.includes("exceeded the quota") ||
+          errObj?.name === "QuotaExceededError"
+        ) {
           const fallbackItem = { ...newItem, imageUrl: null };
           await onSave(fallbackItem);
         } else {
           throw err;
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Save menu error:", err);
-      setErrorMessage(`Gagal menyimpan menu: ${err.message || "Terjadi kesalahan"}`);
+      const msg = err instanceof Error ? err.message : "Terjadi kesalahan";
+      setErrorMessage(`Gagal menyimpan menu: ${msg}`);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const marginPercent = numPrice > 0 ? Math.round(((numPrice - numHpp) / numPrice) * 100) : 0;
+  const marginPercent =
+    numPrice > 0 ? Math.round(((numPrice - numHpp) / numPrice) * 100) : 0;
   const profitAmount = numPrice - numHpp;
-  const taxAmount = Math.round((numPrice * taxPercent) / 100);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="w-[96vw] sm:w-[94vw] md:max-w-3xl lg:max-w-4xl xl:max-w-5xl p-0 overflow-hidden bg-card border-border shadow-2xl rounded-3xl flex flex-col max-h-[90vh]"
+        className="w-[96vw] sm:w-[94vw] md:max-w-3xl lg:max-w-4xl p-0 overflow-hidden bg-surface-card border border-border-warm shadow-ambient-lg rounded-3xl flex flex-col max-h-[90vh]"
       >
-        {/* Header Banner */}
-        <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-green-800 p-4 sm:p-5 text-white flex items-center justify-between shrink-0 border-b border-emerald-600/30">
+        {/* Header — Espresso Ink */}
+        <div className="bg-[#181412] px-5 py-4 text-white flex items-center justify-between shrink-0 border-b border-[#2A2420]">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-white/20 backdrop-blur-xs text-white shadow-inner">
-              <ImageIcon className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0">
+              <ImageIcon className="w-5 h-5" strokeWidth={1.85} />
             </div>
             <div>
-              <DialogTitle className="text-base sm:text-lg font-black tracking-tight text-white">
+              <DialogTitle className="font-heading text-base font-bold text-white">
                 {itemToEdit ? `Edit Menu: ${itemToEdit.name}` : "Tambah Menu Baru"}
               </DialogTitle>
-              <p className="text-xs text-emerald-100 font-medium">
-                Tersinkronisasi otomatis ke Kasir POS, Supabase DB &amp; Menu Digital.
+              <p className="text-xs text-[#B6ADA5]">
+                Tersinkronisasi otomatis ke Kasir POS, Supabase &amp; Menu Digital
               </p>
             </div>
           </div>
@@ -334,40 +381,47 @@ export default function MenuFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors text-sm font-bold cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" strokeWidth={2} />
           </button>
         </div>
 
-        {/* Error Alert Notice */}
         {errorMessage && (
-          <div className="mx-4 mt-4 p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center gap-2.5 text-rose-600 dark:text-rose-400 text-xs font-extrabold animate-in fade-in">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div className="mx-5 mt-4 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 rounded-xl flex items-center gap-2 text-rose-600 dark:text-rose-300 text-xs font-semibold">
+            <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={2} />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Form Body - Scrollable Container */}
-        <form ref={formRef} onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1">
-          {/* Image Upload Area */}
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit}
+          className="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1 bg-surface-canvas/40"
+        >
+          {/* Image Upload */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-foreground">
-                Foto / Gambar Menu Produk
+              <label className="text-xs font-semibold text-ink-primary">
+                Foto Produk
               </label>
-              <span className="text-xs text-muted-foreground font-medium">(Opsional)</span>
+              <span className="text-[11px] text-ink-muted">
+                Rasio 16:10 atau 4:3 disarankan
+              </span>
             </div>
 
             <div
               onClick={() => fileInputRef.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               className={`relative border-2 border-dashed rounded-2xl transition-all cursor-pointer overflow-hidden ${
                 isDragging
-                  ? "border-primary bg-primary/10"
-                  : "border-border hover:border-primary/60 hover:bg-muted/40 bg-muted/20"
+                  ? "border-brand-500 bg-brand-50/60"
+                  : "border-border-warm hover:border-brand-400 bg-surface-card"
               }`}
             >
               {imageUrl ? (
@@ -378,22 +432,22 @@ export default function MenuFormModal({
                     alt="Preview Menu"
                     className="w-full h-36 object-cover"
                   />
-                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white font-bold gap-2 text-xs sm:text-sm backdrop-blur-xs">
-                    <Upload className="w-4 h-4" />
+                  <div className="absolute inset-0 bg-[#181412]/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white font-semibold gap-2 text-xs backdrop-blur-xs">
+                    <Upload className="w-4 h-4" strokeWidth={2} />
                     <span>Ganti Foto Menu</span>
                   </div>
                 </div>
               ) : (
-                <div className="p-5 text-center flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                  <div className="p-3 bg-primary/10 text-primary rounded-2xl">
-                    <Upload className="w-5 h-5" />
+                <div className="p-5 text-center flex flex-col items-center justify-center gap-2 text-ink-muted">
+                  <div className="w-10 h-10 bg-brand-50 dark:bg-brand-500/15 text-brand-500 rounded-xl flex items-center justify-center">
+                    <Upload className="w-5 h-5" strokeWidth={1.85} />
                   </div>
                   <div>
-                    <span className="font-bold text-foreground block text-xs sm:text-sm">
-                      Klik atau seret foto menu ke area ini
+                    <span className="font-semibold text-ink-primary block text-xs">
+                      Klik atau seret foto produk ke sini
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      Mendukung JPG, PNG, WebP (Rasio 1:1 atau 16:9 disarankan)
+                    <span className="text-[11px] text-ink-muted">
+                      JPG, PNG, WebP (dikompresi otomatis)
                     </span>
                   </div>
                 </div>
@@ -409,12 +463,11 @@ export default function MenuFormModal({
             </div>
           </div>
 
-          {/* Form Fields: Responsive Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
-            {/* Menu Name Input (Full Width on Desktop) */}
+          {/* Fields Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="space-y-1.5 md:col-span-2">
-              <label className="text-xs font-bold text-foreground block">
-                Nama Menu Produk <span className="text-destructive">*</span>
+              <label className="text-xs font-semibold text-ink-primary block">
+                Nama Menu <span className="text-rose-600">*</span>
               </label>
               <Input
                 ref={nameInputRef}
@@ -422,95 +475,105 @@ export default function MenuFormModal({
                 placeholder="Contoh: Ayam Bakar Bumbu Madu Nyamleng"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className={`h-11 text-sm font-bold bg-background rounded-xl w-full ${
-                  !name.trim() && errorMessage ? "border-rose-500 ring-2 ring-rose-500/20" : ""
-                }`}
+                className="h-10 text-sm font-semibold bg-surface-card border-border-warm rounded-xl w-full"
                 required
               />
             </div>
 
-            {/* Menu Description Input (Full Width on Desktop) */}
             <div className="space-y-1.5 md:col-span-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-foreground block">
-                  Deskripsi Menu Produk
+                <label className="text-xs font-semibold text-ink-primary">
+                  Deskripsi Menu
                 </label>
-                <span className="text-xs text-muted-foreground font-medium">
-                  Tersinkronisasi ke Menu Digital
+                <span className="text-[11px] text-ink-muted">
+                  Tampil di Menu Digital pelanggan
                 </span>
               </div>
               <Textarea
-                placeholder="Contoh: Daging ayam pilihan empuk yang dibakar dengan bumbu madu gurih manis khas Nyamleng, disajikan lengkap dengan lalapan dan sambal korek pedas."
+                placeholder="Deskripsikan cita rasa, porsi, atau pelengkap menu..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
-                className="text-sm bg-background font-medium rounded-xl min-h-[75px] resize-y w-full"
+                className="text-xs bg-surface-card border-border-warm rounded-xl min-h-[72px] resize-y w-full"
               />
             </div>
 
-            {/* Category Selector with Quick Chips (Full Width on Desktop) */}
-            <div className="space-y-1.5 md:col-span-2">
+            {/* Category Selector */}
+            <div className="space-y-2 md:col-span-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-foreground block">Wadah Kategori</label>
+                <label className="text-xs font-semibold text-ink-primary">
+                  Wadah Kategori
+                </label>
                 <button
                   type="button"
                   onClick={() => setIsCustomCategory(!isCustomCategory)}
-                  className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-brand-600 hover:underline cursor-pointer"
                 >
-                  {isCustomCategory ? "Pilih dari Preset Wadah" : "+ Ketik Wadah Baru"}
+                  {isCustomCategory ? "Pilih dari Kategori Ada" : "+ Kategori Baru"}
                 </button>
               </div>
 
               {isCustomCategory ? (
                 <Input
                   type="text"
-                  placeholder="Ketik nama wadah baru (contoh: Aneka Sambal & Lalapan)"
+                  placeholder="Ketik nama kategori baru..."
                   value={customCategoryInput}
                   onChange={(e) => setCustomCategoryInput(e.target.value)}
-                  className="h-11 text-sm font-bold bg-background rounded-xl w-full"
+                  className="h-10 text-xs font-semibold bg-surface-card border-border-warm rounded-xl w-full"
                   required
                 />
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {availableCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategory(cat)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        category === cat
-                          ? "bg-primary text-primary-foreground shadow-xs ring-2 ring-primary/40 font-black"
-                          : "bg-muted/60 text-muted-foreground hover:text-foreground border border-border hover:bg-muted"
-                      }`}
-                    >
-                      <span>{CATEGORY_ICONS[cat] || "🍽️"}</span>
-                      <span>{cat}</span>
-                      {category === cat && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </button>
-                  ))}
+                  {availableCategories.map((cat) => {
+                    const Icon = getCategoryIcon(cat);
+                    const isSelected = category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategory(cat)}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 border ${
+                          isSelected
+                            ? "bg-[#181412] text-white border-[#181412] dark:bg-brand-500 dark:border-brand-500 shadow-xs"
+                            : "bg-surface-card text-ink-secondary hover:text-ink-primary border-border-warm hover:bg-surface-muted"
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" strokeWidth={1.85} />
+                        <span>{cat}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5" strokeWidth={2.5} />}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Per-MenuItem Add-On Group Toggle Switches (ON/OFF) */}
-            <div className="md:col-span-2 p-4 bg-muted/40 rounded-2xl border border-border space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-extrabold text-xs sm:text-sm text-foreground flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>⚙️ Atur Add-On &amp; Varian yang Aktif (Tombol ON/OFF per Menu)</span>
-                  </span>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Pilih grup Add-On mana saja yang bisa dipilih pembeli saat memesan menu ini.
-                  </p>
-                </div>
+            {/* Per-MenuItem Add-On Group Toggles */}
+            <div className="md:col-span-2 p-4 bg-surface-card rounded-2xl border border-border-warm space-y-3">
+              <div>
+                <span className="font-heading font-bold text-xs sm:text-sm text-ink-primary flex items-center gap-2">
+                  <Sparkles
+                    className="w-4 h-4 text-gold-500"
+                    strokeWidth={1.85}
+                  />
+                  Grup Varian &amp; Add-On Aktif untuk Menu Ini
+                </span>
+                <p className="text-[11px] text-ink-muted mt-0.5">
+                  Tentukan opsi kustomisasi yang muncul saat kasir atau pembeli
+                  memilih menu ini.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {ADDON_TOGGLE_GROUPS.map((grp) => {
-                  const cleanGrp = grp.id.toLowerCase().replace(/[^\w\s]/g, "").trim();
+                  const cleanGrp = grp.id
+                    .toLowerCase()
+                    .replace(/[^\w\s]/g, "")
+                    .trim();
                   const isEnabled = allowedAddOnCategories.some(
-                    (c) => c.toLowerCase().replace(/[^\w\s]/g, "").trim() === cleanGrp
+                    (c) =>
+                      c.toLowerCase().replace(/[^\w\s]/g, "").trim() ===
+                      cleanGrp
                   );
                   return (
                     <button
@@ -519,83 +582,81 @@ export default function MenuFormModal({
                       onClick={() => toggleAddOnCategory(grp.id)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
                         isEnabled
-                          ? "bg-emerald-500/10 border-emerald-500/50 shadow-xs ring-1 ring-emerald-500/30"
-                          : "bg-background border-border opacity-60 hover:opacity-100"
+                          ? "bg-forest-50 dark:bg-forest-700/20 border-forest-200 dark:border-forest-600/40"
+                          : "bg-surface-canvas/60 border-border-warm opacity-65 hover:opacity-100"
                       }`}
                     >
-                      <div className="min-w-0 pr-1">
-                        <span className="font-extrabold text-xs text-foreground block truncate">
+                      <div className="min-w-0">
+                        <span className="font-semibold text-xs text-ink-primary block truncate">
                           {grp.label}
                         </span>
-                        <span className="text-[10px] text-muted-foreground block truncate">
+                        <span className="text-[10px] text-ink-muted block truncate">
                           {grp.desc}
                         </span>
                       </div>
 
-                      <div className="shrink-0">
-                        {isEnabled ? (
-                          <Badge className="bg-emerald-500 text-slate-950 font-black text-[10px] px-2 py-0.5">
-                            ON 🟢
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-muted-foreground text-[10px] px-2 py-0.5">
-                            OFF 🔴
-                          </Badge>
-                        )}
-                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          isEnabled
+                            ? "bg-forest-600 text-white"
+                            : "bg-surface-muted text-ink-muted"
+                        }`}
+                      >
+                        {isEnabled ? "ON" : "OFF"}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Target Margin Smart Calculator Card (Full Width on Desktop) */}
-            <div className="md:col-span-2 p-4 bg-amber-500/10 dark:bg-amber-500/5 rounded-2xl border border-amber-500/30 space-y-3">
+            {/* Smart Target Margin Calculator */}
+            <div className="md:col-span-2 p-4 bg-gold-50/70 dark:bg-gold-600/10 rounded-2xl border border-gold-200 dark:border-gold-500/30 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-amber-500 text-slate-950 shadow-xs">
-                    <Calculator className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-xl bg-gold-500 text-white flex items-center justify-center shrink-0">
+                    <Calculator className="w-4 h-4" strokeWidth={2} />
                   </div>
                   <div>
-                    <span className="font-black text-xs sm:text-sm text-amber-950 dark:text-amber-200 block">
-                      Target Margin Keuntungan (%)
+                    <span className="font-heading font-bold text-xs sm:text-sm text-ink-primary block">
+                      Kalkulator Target Margin (%)
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      Hitung rekomendasi harga jual otomatis dari modal HPP
+                    <span className="text-[11px] text-ink-secondary">
+                      Hitung rekomendasi harga jual otomatis berdasarkan modal HPP
                     </span>
                   </div>
                 </div>
 
-                <div className="relative w-28 shrink-0">
+                <div className="relative w-24 shrink-0">
                   <Input
                     type="number"
                     value={targetMargin || ""}
-                    onChange={(e) => handleTargetMarginChange(Number(e.target.value))}
-                    placeholder="45"
-                    className="h-10 text-sm font-black font-mono text-center pr-7 bg-background rounded-xl"
+                    onChange={(e) =>
+                      handleTargetMarginChange(Number(e.target.value))
+                    }
+                    className="h-9 text-sm font-bold tabular-nums text-center pr-7 bg-surface-card border-border-warm rounded-xl"
                     min={0}
                     max={99}
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black text-amber-600 dark:text-amber-400 select-none">
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gold-600 select-none">
                     %
                   </span>
                 </div>
               </div>
 
-              {/* Quick Presets Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-amber-500/20">
-                <span className="text-xs font-bold text-muted-foreground shrink-0 mr-1">
-                  Preset Cepat:
+              <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-gold-200/70 dark:border-gold-500/20">
+                <span className="text-[11px] font-semibold text-ink-secondary mr-1">
+                  Preset:
                 </span>
                 {[25, 35, 45, 50, 60, 70].map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => handleTargetMarginChange(m)}
-                    className={`h-8 px-3 text-xs font-bold rounded-lg cursor-pointer transition-all ${
+                    className={`h-7 px-2.5 text-xs font-semibold rounded-lg cursor-pointer transition-all tabular-nums ${
                       targetMargin === m
-                        ? "bg-amber-500 text-slate-950 font-black shadow-xs"
-                        : "bg-background border border-border text-foreground hover:bg-muted"
+                        ? "bg-gold-500 text-white shadow-xs"
+                        : "bg-surface-card border border-border-warm text-ink-primary hover:bg-surface-muted"
                     }`}
                   >
                     {m}%
@@ -604,13 +665,13 @@ export default function MenuFormModal({
               </div>
             </div>
 
-            {/* Pricing & HPP Grid */}
+            {/* Pricing & HPP */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">
-                Harga Jual (Rp) <span className="text-destructive">*</span>
+              <label className="text-xs font-semibold text-ink-primary block">
+                Harga Jual (Rp) <span className="text-rose-600">*</span>
               </label>
               <div className="relative flex items-center">
-                <span className="absolute left-3.5 font-bold font-mono text-muted-foreground text-sm select-none">
+                <span className="absolute left-3.5 font-semibold text-ink-muted text-xs select-none">
                   Rp
                 </span>
                 <Input
@@ -618,18 +679,18 @@ export default function MenuFormModal({
                   inputMode="numeric"
                   value={priceStr}
                   onChange={(e) => handlePriceChange(e.target.value)}
-                  className="pl-11 pr-3 h-11 text-sm font-mono font-black bg-background rounded-xl text-primary w-full"
+                  className="pl-10 pr-3 h-10 text-sm font-heading font-bold tabular-nums bg-surface-card border-border-warm rounded-xl text-brand-600 dark:text-brand-400 w-full"
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">
-                HPP / Modal Porsi (Rp) <span className="text-destructive">*</span>
+              <label className="text-xs font-semibold text-ink-primary block">
+                HPP / Modal Porsi (Rp) <span className="text-rose-600">*</span>
               </label>
               <div className="relative flex items-center">
-                <span className="absolute left-3.5 font-bold font-mono text-muted-foreground text-sm select-none">
+                <span className="absolute left-3.5 font-semibold text-ink-muted text-xs select-none">
                   Rp
                 </span>
                 <Input
@@ -637,68 +698,69 @@ export default function MenuFormModal({
                   inputMode="numeric"
                   value={hppStr}
                   onChange={(e) => handleHppChange(e.target.value)}
-                  className="pl-11 pr-3 h-11 text-sm font-mono font-bold bg-background rounded-xl w-full"
+                  className="pl-10 pr-3 h-10 text-sm font-semibold tabular-nums bg-surface-card border-border-warm rounded-xl w-full"
                   required
                 />
               </div>
             </div>
-
-
           </div>
 
-          {/* Live Calculation Summary Breakdown Card */}
-          <div className="p-4 bg-muted/40 rounded-2xl border border-border grid grid-cols-3 gap-2 text-center">
+          {/* Live Profit Breakdown */}
+          <div className="p-4 bg-surface-card rounded-2xl border border-border-warm grid grid-cols-3 gap-2 text-center tabular-nums">
             <div>
-              <span className="text-xs text-muted-foreground font-bold block mb-1">
+              <span className="text-[11px] text-ink-muted font-medium block mb-0.5">
                 Laba Per Porsi
               </span>
-              <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm sm:text-base">
+              <span className="font-heading font-bold text-forest-600 dark:text-forest-200 text-sm sm:text-base">
                 Rp {profitAmount.toLocaleString("id-ID")}
               </span>
             </div>
 
             <div>
-              <span className="text-xs text-muted-foreground font-bold block mb-1">
+              <span className="text-[11px] text-ink-muted font-medium block mb-0.5">
                 Margin Bersih
               </span>
-              <span className={`font-mono font-black text-sm sm:text-base ${
-                marginPercent >= 40 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-              }`}>
+              <span
+                className={`font-heading font-bold text-sm sm:text-base ${
+                  marginPercent >= 40
+                    ? "text-forest-600 dark:text-forest-200"
+                    : "text-gold-600"
+                }`}
+              >
                 {marginPercent}%
               </span>
             </div>
 
             <div>
-              <span className="text-xs text-muted-foreground font-bold block mb-1">
+              <span className="text-[11px] text-ink-muted font-medium block mb-0.5">
                 Status PB1
               </span>
-              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm">
+              <span className="font-semibold text-ink-primary text-xs sm:text-sm">
                 Bebas Pajak (0%)
               </span>
             </div>
           </div>
 
-          {/* Active Status Checkbox */}
-          <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-muted/20 border border-border cursor-pointer">
+          <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-surface-card border border-border-warm cursor-pointer">
             <input
               type="checkbox"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="w-5 h-5 rounded-md border-border text-primary accent-primary cursor-pointer"
+              className="w-4.5 h-4.5 rounded accent-brand-500 cursor-pointer"
             />
-            <span className="text-xs sm:text-sm font-bold text-foreground">
-              Tampilkan menu ini di Kasir POS &amp; Menu Digital (Status Aktif)
+            <span className="text-xs font-semibold text-ink-primary">
+              Aktifkan menu di Kasir POS &amp; Menu Digital (tersedia untuk dipesan)
             </span>
           </label>
 
-          {/* Action Footer Buttons */}
-          <div className="pt-3 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
+          {/* Footer */}
+          <div className="pt-3 border-t border-border-warm flex items-center justify-end gap-2.5 shrink-0">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
               disabled={isSaving}
-              className="h-11 px-6 text-xs sm:text-sm font-bold rounded-xl cursor-pointer"
+              className="h-10 px-5 text-xs font-semibold rounded-xl border-border-warm cursor-pointer"
             >
               Batal
             </Button>
@@ -706,10 +768,10 @@ export default function MenuFormModal({
             <Button
               type="submit"
               disabled={isSaving}
-              className="h-11 px-8 text-xs sm:text-sm font-extrabold gap-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-md cursor-pointer disabled:opacity-50"
+              className="h-10 px-6 text-xs font-bold gap-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white shadow-[0_6px_16px_rgba(200,67,27,0.28)] cursor-pointer disabled:opacity-50"
             >
-              <Save className="w-4 h-4 stroke-[2.5]" />
-              <span>{isSaving ? "Menyimpan..." : "Simpan Menu ✨"}</span>
+              <Save className="w-4 h-4" strokeWidth={2} />
+              <span>{isSaving ? "Menyimpan..." : "Simpan Menu"}</span>
             </Button>
           </div>
         </form>

@@ -178,7 +178,7 @@ export function showOrderPushNotification(order: { orderNumber: string; customer
   if (Notification.permission === "granted") {
     try {
       const title = `🔔 PESANAN ONLINE BARU! (${order.orderNumber})`;
-      const options: any = {
+      const options: NotificationOptions & { renotify?: boolean } = {
         body: `Pemesan: ${order.customerName || "Pelanggan"} • ${order.orderType === "dine-in" ? "Dine In" : "Bungkus"} • Total: Rp ${(order.total || 0).toLocaleString("id-ID")}\nKlik untuk membuka Kasir App & terima pesanan.`,
         tag: `new-order-${order.orderNumber}`,
         requireInteraction: true,

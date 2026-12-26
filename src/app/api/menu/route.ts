@@ -24,9 +24,8 @@ export async function GET() {
     }
 
     // 2. Secondary: Prisma Database Query
-    const prismaClient = prisma as any;
-    if (prismaClient && prismaClient.menuItem) {
-      const items = await prismaClient.menuItem.findMany({
+    if (prisma?.menuItem) {
+      const items = await prisma.menuItem.findMany({
         orderBy: { createdAt: "asc" },
       });
       if (items && items.length > 0) {
@@ -83,9 +82,8 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      const prismaClient = prisma as any;
-      if (prismaClient && prismaClient.menuItem) {
-        const item = await prismaClient.menuItem.upsert({
+      if (prisma?.menuItem) {
+        const item = await prisma.menuItem.upsert({
           where: { id },
           update: payload,
           create: payload,
@@ -96,8 +94,11 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(data);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      { status: 500 }
+    );
   }
 }
 
@@ -129,9 +130,8 @@ export async function PUT(request: Request) {
       .single();
 
     if (error) {
-      const prismaClient = prisma as any;
-      if (prismaClient && prismaClient.menuItem) {
-        const item = await prismaClient.menuItem.upsert({
+      if (prisma?.menuItem) {
+        const item = await prisma.menuItem.upsert({
           where: { id: body.id },
           update: payload,
           create: payload,
@@ -142,8 +142,11 @@ export async function PUT(request: Request) {
     }
 
     return NextResponse.json(data);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      { status: 500 }
+    );
   }
 }
 
@@ -162,14 +165,16 @@ export async function DELETE(request: Request) {
       .select();
 
     if (error) {
-      const prismaClient = prisma as any;
-      if (prismaClient && prismaClient.menuItem) {
-        await prismaClient.menuItem.delete({ where: { id } });
+      if (prisma?.menuItem) {
+        await prisma.menuItem.delete({ where: { id } });
       }
     }
 
     return NextResponse.json({ success: true, deleted: data });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      { status: 500 }
+    );
   }
 }

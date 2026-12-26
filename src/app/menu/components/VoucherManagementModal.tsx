@@ -3,15 +3,9 @@
 import { useState, useEffect } from "react";
 import { Voucher } from "@/types";
 import { broadcastPOSSync } from "@/lib/data-service";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Ticket,
   Plus,
@@ -20,19 +14,18 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
-  AlertCircle,
+  Info,
   Percent,
-  DollarSign,
-  Calendar,
-  Check,
+  Banknote,
+  X,
 } from "lucide-react";
+import { toast } from "sonner";
 
 interface VoucherManagementModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-// Helper to format string input with Indonesian dots (.) separator for thousands
 function formatThousandInput(val: string | number): string {
   if (val === "" || val === null || val === undefined) return "";
   const rawNum = String(val).replace(/\D/g, "");
@@ -40,7 +33,6 @@ function formatThousandInput(val: string | number): string {
   return new Intl.NumberFormat("id-ID").format(parseInt(rawNum, 10));
 }
 
-// Helper to parse clean number from formatted dot string
 function parseThousandInput(val: string | number): number {
   if (!val) return 0;
   const clean = String(val).replace(/\D/g, "");
@@ -54,24 +46,18 @@ export default function VoucherManagementModal({
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<Voucher | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  // Form State (Formatted strings with dot thousand separators)
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
+  const [discountType, setDiscountType] = useState<"percent" | "fixed">(
+    "percent"
+  );
   const [discountValueStr, setDiscountValueStr] = useState<string>("10");
   const [maxDiscountStr, setMaxDiscountStr] = useState<string>("");
   const [minSubtotalStr, setMinSubtotalStr] = useState<string>("25.000");
   const [validUntil, setValidUntil] = useState("2026-12-31");
   const [isActive, setIsActive] = useState<boolean>(true);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadVouchers();
-    }
-  }, [isOpen]);
 
   const loadVouchers = async () => {
     try {
@@ -86,6 +72,14 @@ export default function VoucherManagementModal({
       console.error("Gagal memuat voucher:", err);
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = requestAnimationFrame(() => {
+      void loadVouchers();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isOpen]);
 
   const handleOpenCreateForm = () => {
     setEditingVoucher(null);
@@ -109,7 +103,9 @@ export default function VoucherManagementModal({
     const isFixed = v.discountType === "fixed";
     setDiscountType(isFixed ? "fixed" : "percent");
     setDiscountValueStr(
-      isFixed ? formatThousandInput(v.discountValue) : String(v.discountValue || 0)
+      isFixed
+        ? formatThousandInput(v.discountValue)
+        : String(v.discountValue || 0)
     );
     setMaxDiscountStr(v.maxDiscount ? formatThousandInput(v.maxDiscount) : "");
     setMinSubtotalStr(formatThousandInput(v.minSubtotal || 0));
@@ -123,17 +119,14 @@ export default function VoucherManagementModal({
     if (!code || !title) return;
 
     const isEdit = Boolean(editingVoucher);
-
     const numDiscount =
       discountType === "fixed"
         ? parseThousandInput(discountValueStr)
         : parseFloat(discountValueStr) || 0;
-
     const numMaxDiscount = maxDiscountStr
       ? parseThousandInput(maxDiscountStr)
       : null;
     const numMinSubtotal = parseThousandInput(minSubtotalStr);
-
     const voucherId = editingVoucher?.id || `vcr-${Date.now()}`;
     const cleanCode = code.trim().toUpperCase();
 
@@ -150,7 +143,6 @@ export default function VoucherManagementModal({
       isActive,
     };
 
-    // 0ms INSTANT OPTIMISTIC UI UPDATE
     const updatedList = isEdit
       ? vouchers.map((v) => (v.id === voucherId ? optimisticVoucher : v))
       : [optimisticVoucher, ...vouchers];
@@ -159,8 +151,8 @@ export default function VoucherManagementModal({
     setIsFormOpen(false);
     setEditingVoucher(null);
     broadcastPOSSync("VOUCHER_UPDATED", optimisticVoucher);
+    toast.success(`Voucher ${cleanCode} tersimpan`);
 
-    // Save in background
     try {
       await fetch("/api/vouchers", {
         method: isEdit ? "PUT" : "POST",
@@ -175,9 +167,15 @@ export default function VoucherManagementModal({
 
   const handleToggleStatus = async (voucher: Voucher) => {
     const toggled = { ...voucher, isActive: !voucher.isActive };
-    // 0ms Optimistic UI
-    setVouchers((prev) => prev.map((v) => (v.id === voucher.id ? toggled : v)));
+    setVouchers((prev) =>
+      prev.map((v) => (v.id === voucher.id ? toggled : v))
+    );
     broadcastPOSSync("VOUCHER_UPDATED", toggled);
+    toast.info(
+      toggled.isActive
+        ? `Voucher ${voucher.code} diaktifkan`
+        : `Voucher ${voucher.code} dinonaktifkan`
+    );
 
     try {
       await fetch("/api/vouchers", {
@@ -194,27 +192,27 @@ export default function VoucherManagementModal({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Apakah Anda yakin ingin menghapus voucher ini?")) return;
-
-    // 0ms Optimistic UI
-    const deletedVoucher = vouchers.find((v) => v.id === id);
-    setVouchers((prev) => prev.filter((v) => v.id !== id));
-    if (deletedVoucher) {
-      broadcastPOSSync("VOUCHER_UPDATED", { ...deletedVoucher, isActive: false });
-    }
-
-    try {
-      await fetch(`/api/vouchers?id=${id}`, { method: "DELETE" });
-      loadVouchers();
-    } catch (err) {
-      console.error("Error delete voucher:", err);
-    }
+  const handleDelete = (voucher: Voucher) => {
+    toast(`Hapus voucher "${voucher.code}"?`, {
+      action: {
+        label: "Hapus",
+        onClick: async () => {
+          setVouchers((prev) => prev.filter((v) => v.id !== voucher.id));
+          broadcastPOSSync("VOUCHER_UPDATED", { ...voucher, isActive: false });
+          toast.success(`Voucher ${voucher.code} dihapus`);
+          try {
+            await fetch(`/api/vouchers?id=${voucher.id}`, { method: "DELETE" });
+            loadVouchers();
+          } catch (err) {
+            console.error("Error delete voucher:", err);
+          }
+        },
+      },
+    });
   };
 
   if (!isOpen) return null;
 
-  // Real-time calculation simulation sample (Subtotal Rp 100.000)
   const sampleSubtotal = 100000;
   const numVal =
     discountType === "fixed"
@@ -231,13 +229,12 @@ export default function VoucherManagementModal({
     sampleDiscount = Math.min(numVal, sampleSubtotal);
   }
 
-  const percentPresets = [5, 10, 15, 20, 25, 30, 50, 75];
-  const fixedPresets = [2000, 5000, 10000, 15000, 20000, 25000, 50000];
+  const percentPresets = [5, 10, 15, 20, 25, 30, 50];
+  const fixedPresets = [2000, 5000, 10000, 15000, 20000, 50000];
   const maxCapPresets = [
     { label: "Tanpa Batas", val: "" },
     { label: "Maks 10rb", val: "10.000" },
     { label: "Maks 15rb", val: "15.000" },
-    { label: "Maks 20rb", val: "20.000" },
     { label: "Maks 25rb", val: "25.000" },
     { label: "Maks 50rb", val: "50.000" },
   ];
@@ -246,20 +243,20 @@ export default function VoucherManagementModal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="w-[96vw] sm:w-[94vw] md:max-w-4xl lg:max-w-5xl xl:max-w-6xl p-0 overflow-hidden rounded-3xl border-border shadow-2xl bg-card flex flex-col max-h-[90vh]"
+        className="w-[96vw] sm:w-[94vw] md:max-w-4xl lg:max-w-5xl p-0 overflow-hidden rounded-3xl border border-border-warm shadow-ambient-lg bg-surface-card flex flex-col max-h-[90vh]"
       >
-        {/* Header Banner */}
-        <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-green-800 p-4 sm:p-5 text-white flex items-center justify-between shrink-0 border-b border-emerald-600/30">
+        {/* Header */}
+        <div className="bg-[#181412] px-5 py-4 text-white flex items-center justify-between shrink-0 border-b border-[#2A2420]">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-white/20 backdrop-blur-xs text-white rounded-2xl shadow-inner">
-              <Ticket className="w-5 h-5" />
+            <div className="w-10 h-10 bg-brand-500 text-white rounded-xl flex items-center justify-center shrink-0">
+              <Ticket className="w-5 h-5" strokeWidth={1.85} />
             </div>
             <div>
-              <DialogTitle className="text-base sm:text-lg font-black tracking-tight text-white">
-                Manajemen Voucher Promo Digital
+              <DialogTitle className="font-heading text-base font-bold text-white">
+                Manajemen Voucher Promo
               </DialogTitle>
-              <p className="text-xs text-emerald-100 font-medium">
-                Kode diskon otomatis tersinkronisasi realtime ke Kasir POS &amp; Menu Digital.
+              <p className="text-xs text-[#B6ADA5]">
+                Kode promo tersinkronisasi realtime ke Kasir POS &amp; Menu Digital
               </p>
             </div>
           </div>
@@ -267,24 +264,24 @@ export default function VoucherManagementModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors text-sm font-bold cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" strokeWidth={2} />
           </button>
         </div>
 
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-surface-canvas/40">
           {/* Action Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-muted/40 p-3.5 rounded-2xl border border-border">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-surface-card p-3.5 rounded-2xl border border-border-warm">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-              <span className="font-bold text-xs sm:text-sm text-foreground">
-                Total {vouchers.length} Voucher Promo Aktif &amp; Terdaftar
+              <span className="w-2 h-2 rounded-full bg-forest-600" />
+              <span className="font-semibold text-xs text-ink-primary tabular-nums">
+                {vouchers.length} Voucher Promo Terdaftar
               </span>
             </div>
 
             <Button
+              size="sm"
               onClick={() => {
                 if (isFormOpen) {
                   setIsFormOpen(false);
@@ -293,41 +290,31 @@ export default function VoucherManagementModal({
                   handleOpenCreateForm();
                 }
               }}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold text-xs sm:text-sm h-10 px-5 rounded-xl gap-2 shadow-sm cursor-pointer"
+              className="bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs h-9 px-4 rounded-xl gap-1.5 cursor-pointer"
             >
-              <Plus className="w-4 h-4 stroke-[3]" />
-              <span>{isFormOpen ? "Tutup Form Input" : "+ Buat Voucher Baru"}</span>
+              <Plus className="w-4 h-4" strokeWidth={2.2} />
+              <span>{isFormOpen ? "Tutup Form" : "Buat Voucher Baru"}</span>
             </Button>
           </div>
 
-          {/* Form Create / Edit Voucher */}
           {isFormOpen && (
             <form
               onSubmit={handleSaveVoucher}
-              className="bg-muted/30 p-4 sm:p-6 rounded-2xl border border-primary/30 space-y-5 animate-in slide-in-from-top duration-200 shadow-sm"
+              className="bg-surface-card p-5 rounded-2xl border border-brand-300 shadow-ambient space-y-4"
             >
-              <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-                <div className="flex items-center gap-2 text-sm font-black text-foreground uppercase tracking-wider">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                  <span>
-                    {editingVoucher
-                      ? `Edit Voucher: ${editingVoucher.code}`
-                      : "Form Buat Voucher Promo Baru"}
-                  </span>
-                </div>
-                {editingVoucher && (
-                  <Badge variant="secondary" className="text-xs font-mono font-bold">
-                    ID: {editingVoucher.id}
-                  </Badge>
-                )}
+              <div className="flex items-center justify-between border-b border-border-warm pb-3">
+                <span className="font-heading text-sm font-bold text-ink-primary flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand-500" strokeWidth={1.85} />
+                  {editingVoucher
+                    ? `Edit Voucher: ${editingVoucher.code}`
+                    : "Buat Voucher Promo Baru"}
+                </span>
               </div>
 
-              {/* Responsive Grid: Single-column on mobile, 2-column on desktop */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
-                {/* Kode Voucher */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
-                    Kode Voucher (Unik) <span className="text-destructive">*</span>
+                  <label className="font-semibold text-ink-primary block">
+                    Kode Voucher <span className="text-rose-600">*</span>
                   </label>
                   <Input
                     type="text"
@@ -335,49 +322,40 @@ export default function VoucherManagementModal({
                     placeholder="Contoh: NYAMLENG20"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
-                    className="uppercase font-mono font-black h-11 text-sm rounded-xl bg-background w-full"
+                    className="uppercase font-mono font-bold h-10 text-sm rounded-xl bg-surface-canvas border-border-warm"
                   />
-                  <span className="text-xs text-muted-foreground block">
-                    Pelanggan dapat memasukkan kode ini saat checkout di Menu Digital.
-                  </span>
                 </div>
 
-                {/* Judul Voucher */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
-                    Judul Voucher Promo <span className="text-destructive">*</span>
+                  <label className="font-semibold text-ink-primary block">
+                    Judul Promo <span className="text-rose-600">*</span>
                   </label>
                   <Input
                     type="text"
                     required
-                    placeholder="Contoh: Promo Diskon 20% Sambut Weekend"
+                    placeholder="Contoh: Diskon Akhir Pekan 20%"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="font-bold h-11 text-sm rounded-xl bg-background w-full"
+                    className="font-semibold h-10 text-sm rounded-xl bg-surface-canvas border-border-warm"
                   />
-                  <span className="text-xs text-muted-foreground block">
-                    Nama promo yang muncul di banner Menu Digital.
-                  </span>
                 </div>
 
-                {/* Deskripsi Promo */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-xs font-bold text-foreground block">
-                    Deskripsi Ringkas Promo
+                  <label className="font-semibold text-ink-primary block">
+                    Deskripsi Ringkas
                   </label>
                   <Input
                     type="text"
-                    placeholder="Contoh: Potongan 20% maksimal diskon Rp 15.000 dengan min. belanja Rp 30.000"
+                    placeholder="Syarat & ketentuan singkat promo..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="font-medium h-11 text-sm rounded-xl bg-background w-full"
+                    className="h-10 text-xs rounded-xl bg-surface-canvas border-border-warm"
                   />
                 </div>
 
-                {/* Skema Diskon Selector */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
-                    Skema Tipe Diskon
+                  <label className="font-semibold text-ink-primary block">
+                    Skema Diskon
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -386,13 +364,13 @@ export default function VoucherManagementModal({
                         setDiscountType("percent");
                         setDiscountValueStr("20");
                       }}
-                      className={`h-11 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer ${
                         discountType === "percent"
-                          ? "bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/40 font-black"
-                          : "bg-background border border-border text-foreground hover:bg-muted"
+                          ? "bg-[#181412] text-white border-[#181412] dark:bg-brand-500 dark:border-brand-500"
+                          : "bg-surface-canvas border-border-warm text-ink-secondary"
                       }`}
                     >
-                      <Percent className="w-4 h-4" />
+                      <Percent className="w-3.5 h-3.5" strokeWidth={2} />
                       <span>Persen (%)</span>
                     </button>
 
@@ -402,32 +380,27 @@ export default function VoucherManagementModal({
                         setDiscountType("fixed");
                         setDiscountValueStr("10.000");
                       }}
-                      className={`h-11 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer ${
                         discountType === "fixed"
-                          ? "bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/40 font-black"
-                          : "bg-background border border-border text-foreground hover:bg-muted"
+                          ? "bg-[#181412] text-white border-[#181412] dark:bg-brand-500 dark:border-brand-500"
+                          : "bg-surface-canvas border-border-warm text-ink-secondary"
                       }`}
                     >
-                      <DollarSign className="w-4 h-4" />
+                      <Banknote className="w-3.5 h-3.5" strokeWidth={2} />
                       <span>Nominal (Rp)</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Nilai Diskon Input & Presets */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-foreground block">
-                      {discountType === "percent" ? "Persentase Diskon (%)" : "Nominal Potongan (Rp)"} <span className="text-destructive">*</span>
-                    </label>
-                    <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                      {discountType === "percent" ? "Rentang: 1% - 100%" : "Nominal Tetap"}
-                    </span>
-                  </div>
-
+                  <label className="font-semibold text-ink-primary block">
+                    {discountType === "percent"
+                      ? "Persentase Diskon (%)"
+                      : "Nominal Potongan (Rp)"}
+                  </label>
                   <div className="relative flex items-center">
                     {discountType === "fixed" && (
-                      <span className="absolute left-3.5 font-bold font-mono text-muted-foreground text-sm select-none">
+                      <span className="absolute left-3.5 font-semibold text-ink-muted text-xs">
                         Rp
                       </span>
                     )}
@@ -435,9 +408,6 @@ export default function VoucherManagementModal({
                       type="text"
                       inputMode="numeric"
                       required
-                      placeholder={
-                        discountType === "percent" ? "Contoh: 20" : "Contoh: 10.000"
-                      }
                       value={discountValueStr}
                       onChange={(e) => {
                         const raw = e.target.value;
@@ -447,116 +417,102 @@ export default function VoucherManagementModal({
                           setDiscountValueStr(raw.replace(/[^\d.]/g, ""));
                         }
                       }}
-                      className={`h-11 rounded-xl font-mono font-black text-sm bg-background w-full ${
-                        discountType === "fixed" ? "pl-11 pr-3" : "pl-3 pr-9"
+                      className={`h-10 rounded-xl font-bold tabular-nums text-sm bg-surface-canvas border-border-warm ${
+                        discountType === "fixed" ? "pl-10 pr-3" : "pl-3 pr-8"
                       }`}
                     />
                     {discountType === "percent" && (
-                      <span className="absolute right-3.5 font-black font-mono text-amber-600 dark:text-amber-400 text-sm select-none">
+                      <span className="absolute right-3 font-bold text-brand-600 text-xs">
                         %
                       </span>
                     )}
                   </div>
 
-                  {/* Preset Pills for Quick Selection */}
-                  <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                    <span className="text-xs font-bold text-muted-foreground shrink-0 mr-1">
-                      Pilihan Cepat:
-                    </span>
+                  <div className="flex items-center gap-1 flex-wrap pt-1">
                     {discountType === "percent"
                       ? percentPresets.map((p) => (
                           <button
                             key={p}
                             type="button"
                             onClick={() => setDiscountValueStr(String(p))}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer tabular-nums ${
                               discountValueStr === String(p)
-                                ? "bg-amber-500 text-slate-950 font-black shadow-xs"
-                                : "bg-background border border-border text-foreground hover:bg-muted"
+                                ? "bg-brand-500 text-white"
+                                : "bg-surface-muted text-ink-secondary hover:text-ink-primary"
                             }`}
                           >
                             {p}%
                           </button>
                         ))
                       : fixedPresets.map((p) => {
-                          const formattedPreset = formatThousandInput(p);
+                          const f = formatThousandInput(p);
                           return (
                             <button
                               key={p}
                               type="button"
-                              onClick={() => setDiscountValueStr(formattedPreset)}
-                              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                discountValueStr === formattedPreset
-                                  ? "bg-amber-500 text-slate-950 font-black shadow-xs"
-                                  : "bg-background border border-border text-foreground hover:bg-muted"
+                              onClick={() => setDiscountValueStr(f)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer tabular-nums ${
+                                discountValueStr === f
+                                  ? "bg-brand-500 text-white"
+                                  : "bg-surface-muted text-ink-secondary hover:text-ink-primary"
                               }`}
                             >
-                              Rp {formattedPreset}
+                              {f}
                             </button>
                           );
                         })}
                   </div>
                 </div>
 
-                {/* Maksimal Diskon Caps Input (Full Width on Desktop) */}
                 {discountType === "percent" && (
-                  <div className="md:col-span-2 p-4 bg-background rounded-2xl border border-amber-500/30 space-y-2.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                      <label className="text-xs font-bold text-foreground">
-                        Batas Maksimal Potongan Diskon (Caps Rupiah){" "}
-                        <span className="text-xs text-muted-foreground font-normal">(Opsional)</span>
-                      </label>
-                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                        {maxDiscountStr ? `Maksimal Potongan: Rp ${maxDiscountStr}` : "Tanpa Batas Maksimal"}
-                      </span>
-                    </div>
-
-                    <div className="relative flex items-center">
-                      <span className="absolute left-3.5 font-bold font-mono text-muted-foreground text-sm select-none">
-                        Rp
-                      </span>
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="Kosongkan jika tanpa batas (contoh: 15.000)"
-                        value={maxDiscountStr}
-                        onChange={(e) =>
-                          setMaxDiscountStr(formatThousandInput(e.target.value))
-                        }
-                        className="pl-11 pr-3 h-11 rounded-xl font-mono font-bold text-sm bg-muted/20 w-full"
-                      />
-                    </div>
-
-                    {/* Max Discount Presets */}
-                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                      <span className="text-xs font-bold text-muted-foreground shrink-0 mr-1">
-                        Preset Batas:
-                      </span>
-                      {maxCapPresets.map((cap) => (
-                        <button
-                          key={cap.label}
-                          type="button"
-                          onClick={() => setMaxDiscountStr(cap.val)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            maxDiscountStr === cap.val
-                              ? "bg-primary text-primary-foreground shadow-xs font-black"
-                              : "bg-muted border border-border text-foreground hover:bg-muted/80"
-                          }`}
-                        >
-                          {cap.label}
-                        </button>
-                      ))}
+                  <div className="md:col-span-2 p-3.5 bg-surface-canvas rounded-2xl border border-border-warm space-y-2">
+                    <label className="font-semibold text-ink-primary block">
+                      Batas Maksimal Potongan (Opsional)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <div className="relative flex-1">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ink-muted">
+                          Rp
+                        </span>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="Kosongkan jika tanpa batas"
+                          value={maxDiscountStr}
+                          onChange={(e) =>
+                            setMaxDiscountStr(
+                              formatThousandInput(e.target.value)
+                            )
+                          }
+                          className="pl-10 h-9.5 rounded-xl font-semibold tabular-nums text-xs bg-surface-card border-border-warm"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {maxCapPresets.map((cap) => (
+                          <button
+                            key={cap.label}
+                            type="button"
+                            onClick={() => setMaxDiscountStr(cap.val)}
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer ${
+                              maxDiscountStr === cap.val
+                                ? "bg-[#181412] text-white dark:bg-brand-500"
+                                : "bg-surface-muted text-ink-secondary"
+                            }`}
+                          >
+                            {cap.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
 
-                {/* Minimal Subtotal Belanja */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
-                    Minimal Subtotal Belanja (Rp)
+                  <label className="font-semibold text-ink-primary block">
+                    Minimal Belanja (Rp)
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3.5 font-bold font-mono text-muted-foreground text-sm select-none">
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ink-muted">
                       Rp
                     </span>
                     <Input
@@ -566,81 +522,65 @@ export default function VoucherManagementModal({
                       onChange={(e) =>
                         setMinSubtotalStr(formatThousandInput(e.target.value))
                       }
-                      className="pl-11 pr-3 h-11 rounded-xl font-mono font-bold text-sm bg-background w-full"
+                      className="pl-10 h-10 rounded-xl font-semibold tabular-nums text-sm bg-surface-canvas border-border-warm"
                     />
                   </div>
-                  <span className="text-xs text-muted-foreground block">
-                    Voucher hanya dapat digunakan jika subtotal pesanan mencapai nominal ini.
-                  </span>
                 </div>
 
-                {/* Masa Berlaku */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
-                    Masa Berlaku Sampai Tanggal
+                  <label className="font-semibold text-ink-primary block">
+                    Berlaku Sampai
                   </label>
                   <Input
                     type="date"
                     value={validUntil}
                     onChange={(e) => setValidUntil(e.target.value)}
-                    className="font-bold h-11 text-sm rounded-xl bg-background w-full"
+                    className="h-10 text-xs font-semibold rounded-xl bg-surface-canvas border-border-warm"
                   />
-                  <span className="text-xs text-muted-foreground block">
-                    Tanggal berakhirnya masa aktif voucher promo.
-                  </span>
                 </div>
 
-                {/* Status Publikasi (Full Width on Desktop) */}
-                <div className="md:col-span-2 space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
-                    Status Publikasi &amp; Ketersediaan
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsActive(true)}
-                      className={`h-11 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                        isActive
-                          ? "bg-emerald-600 text-white font-extrabold shadow-sm ring-2 ring-emerald-500/40"
-                          : "bg-background border border-border text-muted-foreground hover:bg-muted"
-                      }`}
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>🟢 Voucher Aktif (Bisa Diklaim Pembeli)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsActive(false)}
-                      className={`h-11 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                        !isActive
-                          ? "bg-rose-600 text-white font-extrabold shadow-sm ring-2 ring-rose-500/40"
-                          : "bg-background border border-border text-muted-foreground hover:bg-muted"
-                      }`}
-                    >
-                      <XCircle className="w-4 h-4" />
-                      <span>🔴 Nonaktifkan Sementara</span>
-                    </button>
-                  </div>
+                <div className="md:col-span-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsActive(true)}
+                    className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                      isActive
+                        ? "bg-forest-600 text-white border-forest-600"
+                        : "bg-surface-canvas border-border-warm text-ink-secondary"
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" strokeWidth={2} />
+                    <span>Voucher Aktif</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsActive(false)}
+                    className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                      !isActive
+                        ? "bg-rose-600 text-white border-rose-600"
+                        : "bg-surface-canvas border-border-warm text-ink-secondary"
+                    }`}
+                  >
+                    <XCircle className="w-4 h-4" strokeWidth={2} />
+                    <span>Nonaktifkan</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Simulation Helper Card */}
-              <div className="p-4 bg-amber-500/10 dark:bg-amber-500/5 border border-amber-500/30 rounded-2xl text-xs sm:text-sm font-medium text-foreground flex items-center gap-3">
-                <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
+              <div className="p-3.5 bg-gold-50 dark:bg-gold-600/10 border border-gold-200 dark:border-gold-500/30 rounded-xl text-xs text-ink-primary flex items-center gap-2.5 tabular-nums">
+                <Info
+                  className="w-4 h-4 text-gold-600 shrink-0"
+                  strokeWidth={2}
+                />
                 <span>
-                  💡 <strong>Simulasi Potongan:</strong> Belanja Rp 100.000 → Hemat Diskon ={" "}
-                  <strong className="font-mono text-emerald-600 dark:text-emerald-400 font-extrabold text-sm sm:text-base">
+                  Simulasi belanja Rp 100.000 → Potongan{" "}
+                  <strong className="text-forest-600 dark:text-forest-200">
                     Rp {sampleDiscount.toLocaleString("id-ID")}
                   </strong>
-                  {discountType === "percent" && numMax && numMax > 0
-                    ? ` (Dibatasi Maksimal Rp ${numMax.toLocaleString("id-ID")})`
-                    : ""}
                 </span>
               </div>
 
-              {/* Form Action Buttons (Single Unified Action Bar) */}
-              <div className="pt-3 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+              <div className="pt-3 border-t border-border-warm flex justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -648,131 +588,114 @@ export default function VoucherManagementModal({
                     setIsFormOpen(false);
                     setEditingVoucher(null);
                   }}
-                  className="rounded-xl h-11 px-6 text-xs sm:text-sm font-bold cursor-pointer"
+                  className="rounded-xl h-10 px-5 text-xs font-semibold border-border-warm cursor-pointer"
                 >
                   Batal
                 </Button>
                 <Button
                   type="submit"
-                  disabled={loading}
-                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold rounded-xl h-11 px-8 text-xs sm:text-sm shadow-md cursor-pointer"
+                  className="bg-brand-500 hover:bg-brand-600 text-white font-bold rounded-xl h-10 px-6 text-xs cursor-pointer"
                 >
-                  {editingVoucher ? "Update Voucher Promo ✨" : "Simpan Voucher Promo ✨"}
+                  {editingVoucher ? "Update Voucher" : "Simpan Voucher"}
                 </Button>
               </div>
             </form>
           )}
 
-          {/* Vouchers List Cards Grid (Roomy 1/2/3 Columns) */}
           {vouchers.length === 0 ? (
-            <div className="text-center py-12 bg-muted/20 border border-dashed border-border rounded-2xl p-6">
-              <Ticket className="w-8 h-8 mx-auto mb-2 text-muted-foreground/50" />
-              <p className="font-bold text-foreground text-sm">Belum Ada Voucher Promo Terdaftar</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Klik tombol <strong>&quot;+ Buat Voucher Baru&quot;</strong> di atas untuk membuat kode promo pertama.
+            <div className="text-center py-12 bg-surface-card border border-dashed border-border-warm rounded-2xl p-6">
+              <Ticket
+                className="w-8 h-8 mx-auto mb-2 text-ink-muted/60"
+                strokeWidth={1.6}
+              />
+              <p className="font-heading font-bold text-ink-primary text-sm">
+                Belum Ada Voucher Promo
+              </p>
+              <p className="text-xs text-ink-muted mt-1">
+                Klik &quot;Buat Voucher Baru&quot; untuk menambahkan promo pertama.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {vouchers.map((v) => (
                 <div
                   key={v.id}
-                  className={`p-4 sm:p-5 rounded-2xl border transition-all flex flex-col justify-between relative overflow-hidden ${
+                  className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                     v.isActive
-                      ? "bg-card border-border shadow-xs hover:border-primary/50 hover:shadow-md"
-                      : "bg-muted/40 border-border/60 opacity-60"
+                      ? "bg-surface-card border-border-warm shadow-soft-card hover:border-brand-300"
+                      : "bg-surface-muted/40 border-border-warm/60 opacity-65"
                   }`}
                 >
-                  <div className="space-y-3">
-                    {/* Header Row with Badge and Status Pill */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <Badge className="font-mono font-black text-xs sm:text-sm bg-amber-500/20 text-amber-900 dark:text-amber-300 border-amber-500/40 px-3 py-1">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-xs px-2.5 py-1 rounded-lg bg-brand-50 text-brand-600 border border-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300">
                         {v.code}
-                      </Badge>
+                      </span>
 
                       <button
                         onClick={() => handleToggleStatus(v)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold cursor-pointer transition-all ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border cursor-pointer ${
                           v.isActive
-                            ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30"
-                            : "bg-muted text-muted-foreground border border-border"
+                            ? "bg-forest-50 text-forest-600 border-forest-200 dark:bg-forest-700/20 dark:text-forest-200"
+                            : "bg-surface-muted text-ink-muted border-border-warm"
                         }`}
                       >
-                        {v.isActive ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                            <span>Aktif</span>
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="w-3.5 h-3.5 text-muted-foreground" />
-                            <span>Nonaktif</span>
-                          </>
-                        )}
+                        {v.isActive ? "Aktif" : "Nonaktif"}
                       </button>
                     </div>
 
-                    {/* Voucher Title */}
-                    <h3 className="font-extrabold text-foreground text-sm sm:text-base leading-snug">
+                    <h3 className="font-heading font-bold text-ink-primary text-sm leading-snug">
                       {v.title}
                     </h3>
-
-                    {/* Voucher Description */}
                     {v.description && (
-                      <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-ink-secondary line-clamp-2">
                         {v.description}
                       </p>
                     )}
 
-                    {/* Discount Amount Pill */}
-                    <div className="p-3 bg-muted/50 rounded-xl border border-border flex items-center justify-between text-xs sm:text-sm">
-                      <span className="text-muted-foreground font-semibold">Potongan Diskon:</span>
-                      <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm sm:text-base">
+                    <div className="p-2.5 bg-surface-canvas rounded-xl border border-border-warm flex items-center justify-between text-xs tabular-nums">
+                      <span className="text-ink-muted">Potongan</span>
+                      <span className="font-heading font-bold text-brand-600 dark:text-brand-400">
                         {v.discountType === "percent"
-                          ? `${v.discountValue}% ${
+                          ? `${v.discountValue}%${
                               v.maxDiscount
-                                ? `(Maks Rp ${v.maxDiscount.toLocaleString("id-ID")})`
+                                ? ` (Maks ${v.maxDiscount.toLocaleString("id-ID")})`
                                 : ""
                             }`
                           : `Rp ${(v.discountValue || 0).toLocaleString("id-ID")}`}
                       </span>
                     </div>
 
-                    {/* Min Subtotal Info */}
                     {v.minSubtotal && v.minSubtotal > 0 ? (
-                      <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
-                        <span>Min. Belanja:</span>
-                        <span className="font-mono font-bold text-foreground">
+                      <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+                        <span>Min. Belanja</span>
+                        <span className="font-semibold text-ink-primary">
                           Rp {v.minSubtotal.toLocaleString("id-ID")}
                         </span>
                       </div>
                     ) : null}
                   </div>
 
-                  {/* Footer Action Buttons */}
-                  <div className="mt-4 pt-3 border-t border-border flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground font-mono">
+                  <div className="mt-3.5 pt-2.5 border-t border-border-warm flex items-center justify-between">
+                    <span className="text-[11px] text-ink-muted tabular-nums">
                       Exp: {v.validUntil || "Selamanya"}
                     </span>
-
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <Button
                         variant="ghost"
                         size="icon"
                         onClick={() => handleOpenEditForm(v)}
-                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-amber-600 dark:hover:text-amber-400 hover:bg-muted cursor-pointer"
-                        title="Edit Voucher"
+                        className="h-7.5 w-7.5 rounded-xl text-ink-muted hover:text-ink-primary cursor-pointer"
                       >
-                        <Edit3 className="w-4 h-4" />
+                        <Edit3 className="w-3.5 h-3.5" strokeWidth={1.85} />
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleDelete(v.id)}
-                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                        title="Hapus Voucher"
+                        onClick={() => handleDelete(v)}
+                        className="h-7.5 w-7.5 rounded-xl text-ink-muted hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
                       </Button>
                     </div>
                   </div>
@@ -782,12 +705,11 @@ export default function VoucherManagementModal({
           )}
         </div>
 
-        {/* Modal Bottom Bar (Only when form is closed) */}
         {!isFormOpen && (
-          <div className="p-4 border-t border-border flex justify-end shrink-0 bg-muted/20">
+          <div className="px-5 py-3.5 border-t border-border-warm flex justify-end shrink-0 bg-surface-card">
             <Button
               onClick={onClose}
-              className="rounded-xl px-7 h-10 text-xs sm:text-sm font-extrabold cursor-pointer"
+              className="rounded-xl px-6 h-9.5 text-xs font-semibold bg-[#181412] hover:bg-[#2E2723] text-white dark:bg-brand-500 cursor-pointer"
             >
               Tutup
             </Button>
