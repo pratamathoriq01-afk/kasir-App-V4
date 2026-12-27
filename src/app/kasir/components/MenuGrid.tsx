@@ -724,19 +724,19 @@ export default function MenuGrid({
         </div>
       </div>
 
-      {/* Independent Scroll Catalog Container */}
+      {/* Independent Scroll Catalog Container — @container for true width-aware grid columns */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 min-h-0 lg:overflow-y-auto space-y-5 lg:pr-1.5 pb-28 lg:pb-24"
+        className="@container flex-1 min-h-0 lg:overflow-y-auto space-y-5 lg:pr-1.5 pb-28 lg:pb-24"
       >
         {isLoading && items.length === 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 @[520px]:grid-cols-3 @[820px]:grid-cols-4 @[1100px]:grid-cols-5 gap-2.5 sm:gap-3">
             {Array.from({ length: 8 }).map((_, idx) => (
               <div
                 key={idx}
                 className="rounded-2xl bg-surface-card border border-border-warm overflow-hidden"
               >
-                <div className="aspect-[16/10] w-full skeleton-shimmer" />
+                <div className="aspect-[4/3] w-full skeleton-shimmer" />
                 <div className="p-3 space-y-2">
                   <div className="h-3 w-1/2 rounded-md skeleton-shimmer" />
                   <div className="h-4 w-4/5 rounded-md skeleton-shimmer" />
@@ -799,7 +799,7 @@ export default function MenuGrid({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-2 @[520px]:grid-cols-3 @[820px]:grid-cols-4 @[1100px]:grid-cols-5 gap-2.5 sm:gap-3">
                 {groupedByCategory[catName].map((item) => (
                   <MenuCard
                     key={item.id}
@@ -862,7 +862,7 @@ function MenuCard({
           onAdd();
         }
       }}
-      className={`group rounded-2xl border flex flex-col justify-between transition-all duration-200 cursor-pointer relative overflow-hidden active:scale-[0.985] select-none bg-surface-card shadow-soft-card ${
+      className={`@container group rounded-2xl border flex flex-col justify-between transition-all duration-200 cursor-pointer relative overflow-hidden active:scale-[0.985] select-none bg-surface-card shadow-soft-card ${
         !isAvailable
           ? "border-rose-200 dark:border-rose-900/40 opacity-75"
           : qtyInCart > 0
@@ -884,15 +884,16 @@ function MenuCard({
         </div>
       )}
 
-      {/* Photo 16:10 */}
-      <div className="w-full aspect-[16/10] overflow-hidden shrink-0 bg-surface-muted relative">
+      {/* Editorial 4:3 Food Photography — 100% aligned with Menu Digital V2 */}
+      <div className="w-full aspect-[4/3] overflow-hidden shrink-0 bg-surface-muted relative">
         {item.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={item.imageUrl}
             alt={item.name}
             loading="lazy"
-            className={`w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300 ${
+            decoding="async"
+            className={`w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300 ease-out ${
               !isAvailable ? "grayscale contrast-75" : ""
             }`}
           />
@@ -905,6 +906,7 @@ function MenuCard({
             />
           </div>
         )}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/20 to-transparent" />
 
         {onEdit && (
           <button
@@ -921,7 +923,7 @@ function MenuCard({
         )}
       </div>
 
-      {/* Card Body — Compact, Scannable, One-Thumb Friendly */}
+      {/* Card Body — Compact, Scannable, Zero-Truncation Price Guarantee */}
       <div className="p-2.5 sm:p-3 flex flex-col flex-1 justify-between gap-2">
         <div>
           <span className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-ink-muted block truncate mb-0.5">
@@ -932,14 +934,14 @@ function MenuCard({
           </h3>
         </div>
 
-        <div className="pt-2 border-t border-border-warm flex items-center justify-between gap-1.5">
-          <span className="font-heading text-xs sm:text-[13px] font-bold text-ink-primary tabular-nums truncate">
+        <div className="pt-2 border-t border-border-warm flex items-center justify-between gap-1.5 min-w-0">
+          <span className="font-heading text-[12.5px] @[185px]:text-[13.5px] font-bold text-ink-primary tabular-nums whitespace-nowrap shrink-0">
             Rp {item.price.toLocaleString("id-ID")}
           </span>
 
           {isAvailable ? (
             qtyInCart > 0 ? (
-              /* Inline Quick Stepper (- qty +) */
+              /* Inline Quick Stepper (- qty +) — Compact so price NEVER clips */
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="inline-flex items-center rounded-xl bg-brand-500 text-white shadow-xs overflow-hidden shrink-0 h-7"
@@ -947,18 +949,18 @@ function MenuCard({
                 <button
                   type="button"
                   onClick={onDecrement}
-                  className="w-6 sm:w-7 h-7 flex items-center justify-center hover:bg-brand-600 transition-colors cursor-pointer"
+                  className="w-6 @[195px]:w-7 h-7 flex items-center justify-center hover:bg-brand-600 transition-colors cursor-pointer"
                   title="Kurangi 1 porsi"
                 >
                   <Minus className="w-3 h-3" strokeWidth={2.4} />
                 </button>
-                <span className="min-w-[18px] text-center text-[11px] font-bold tabular-nums px-0.5">
+                <span className="min-w-[16px] text-center text-[11px] font-bold tabular-nums px-0.5">
                   {qtyInCart}
                 </span>
                 <button
                   type="button"
                   onClick={onAdd}
-                  className="w-6 sm:w-7 h-7 flex items-center justify-center hover:bg-brand-600 transition-colors cursor-pointer"
+                  className="w-6 @[195px]:w-7 h-7 flex items-center justify-center hover:bg-brand-600 transition-colors cursor-pointer"
                   title="Tambah 1 porsi / pilih varian"
                 >
                   <Plus className="w-3 h-3" strokeWidth={2.4} />
@@ -971,11 +973,11 @@ function MenuCard({
                   e.stopPropagation();
                   onAdd();
                 }}
-                className="inline-flex items-center justify-center gap-1 h-7 w-7 sm:w-auto sm:px-2.5 rounded-xl text-[11px] font-semibold border transition-all shrink-0 cursor-pointer bg-brand-50 text-brand-600 hover:bg-brand-500 hover:text-white border-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30"
+                className="inline-flex items-center justify-center gap-1 h-7 w-7 @[195px]:w-auto @[195px]:px-2.5 rounded-xl text-[11px] font-semibold border transition-all shrink-0 cursor-pointer bg-brand-50 text-brand-600 hover:bg-brand-500 hover:text-white border-brand-200/70 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30"
                 title="Tambah ke struk"
               >
-                <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" strokeWidth={2.4} />
-                <span className="hidden sm:inline">Tambah</span>
+                <Plus className="w-3.5 h-3.5 @[195px]:w-3 @[195px]:h-3" strokeWidth={2.4} />
+                <span className="hidden @[195px]:inline">Tambah</span>
               </button>
             )
           ) : (
@@ -985,11 +987,11 @@ function MenuCard({
                 e.stopPropagation();
                 if (onToggleActive) onToggleActive();
               }}
-              className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded-xl text-[11px] font-semibold bg-forest-50 text-forest-600 hover:bg-forest-600 hover:text-white border border-forest-200 transition-all shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2 @[195px]:px-2.5 rounded-xl text-[11px] font-semibold bg-forest-50 text-forest-600 hover:bg-forest-600 hover:text-white border border-forest-200 transition-all shrink-0 cursor-pointer"
               title="Aktifkan kembali menu"
             >
               <Power className="w-3 h-3" strokeWidth={2.2} />
-              <span className="hidden sm:inline">Aktifkan</span>
+              <span className="hidden @[195px]:inline">Aktifkan</span>
             </button>
           )}
         </div>

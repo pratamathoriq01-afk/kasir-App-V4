@@ -92,6 +92,11 @@ export default function MenuFormModal({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [targetMargin, setTargetMargin] = useState<number>(45);
+  const [imageMeta, setImageMeta] = useState<{
+    width: number;
+    height: number;
+    kb: number;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -208,21 +213,35 @@ export default function MenuFormModal({
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        const MAX_WIDTH = 400;
-        const scaleSize = MAX_WIDTH / img.width;
+        const MAX_DIMENSION = 1200;
+        const longestSide = Math.max(img.width, img.height);
+        const scale = longestSide > MAX_DIMENSION ? MAX_DIMENSION / longestSide : 1;
 
-        if (scaleSize < 1) {
-          canvas.width = MAX_WIDTH;
-          canvas.height = img.height * scaleSize;
-        } else {
-          canvas.width = img.width;
-          canvas.height = img.height;
-        }
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
 
         const ctx = canvas.getContext("2d");
-        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressedBase64 = canvas.toDataURL("image/jpeg", 0.5);
-        setImageUrl(compressedBase64);
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        }
+
+        // Modern HD WebP encoding (3x sharper than legacy 400px JPEG 50%, stays lightweight)
+        let encoded = canvas.toDataURL("image/webp", 0.86);
+        if (!encoded.startsWith("data:image/webp")) {
+          encoded = canvas.toDataURL("image/jpeg", 0.88);
+        } else if (encoded.length > 360000) {
+          // Gently optimize ultra-dense photos so Supabase & cache stay snappy
+          encoded = canvas.toDataURL("image/webp", 0.8);
+        }
+
+        setImageUrl(encoded);
+        setImageMeta({
+          width: canvas.width,
+          height: canvas.height,
+          kb: Math.max(1, Math.round((encoded.length * 3) / 4 / 1024)),
+        });
       };
       img.src = src;
     };
@@ -403,10 +422,10 @@ export default function MenuFormModal({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-ink-primary">
-                Foto Produk
+                Foto Produk (Auto HD 1200px WebP)
               </label>
               <span className="text-[11px] text-ink-muted">
-                Rasio 16:10 atau 4:3 disarankan
+                Rasio 4:3 disarankan • Sinkron ke Kasir &amp; Menu Digital
               </span>
             </div>
 
@@ -430,11 +449,44 @@ export default function MenuFormModal({
                   <img
                     src={imageUrl}
                     alt="Preview Menu"
-                    className="w-full h-36 object-cover"
+                    onLoad={(e) => {
+                      const el = e.currentTarget;
+                      const kb = imageUrl.startsWith("data:")
+                        ? Math.max(
+                            1,
+                            Math.round(
+                              ((imageUrl.length - imageUrl.indexOf(",") - 1) * 3) /
+                                4 /
+                                1024
+                            )
+                          )
+                        : 0;
+                      setImageMeta({
+                        width: el.naturalWidth,
+                        height: el.naturalHeight,
+                        kb,
+                      });
+                    }}
+                    className="w-full h-40 object-cover"
                   />
+                  {imageMeta && (
+                    <div
+                      className={`absolute top-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full text-[10.5px] font-bold backdrop-blur-md shadow-sm tabular-nums ${
+                        Math.max(imageMeta.width, imageMeta.height) >= 850
+                          ? "bg-forest-600/90 text-white"
+                          : "bg-gold-600/95 text-white"
+                      }`}
+                    >
+                      {Math.max(imageMeta.width, imageMeta.height) >= 850
+                        ? `HD • ${imageMeta.width}×${imageMeta.height}${
+                            imageMeta.kb ? ` • ${imageMeta.kb} KB` : ""
+                          }`
+                        : `Resolusi Rendah (${imageMeta.width}×${imageMeta.height}) — Ganti Foto HD`}
+                    </div>
+                  )}
                   <div className="absolute inset-0 bg-[#181412]/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white font-semibold gap-2 text-xs backdrop-blur-xs">
                     <Upload className="w-4 h-4" strokeWidth={2} />
-                    <span>Ganti Foto Menu</span>
+                    <span>Ganti Foto Menu (Auto HD WebP)</span>
                   </div>
                 </div>
               ) : (
@@ -447,7 +499,7 @@ export default function MenuFormModal({
                       Klik atau seret foto produk ke sini
                     </span>
                     <span className="text-[11px] text-ink-muted">
-                      JPG, PNG, WebP (dikompresi otomatis)
+                      JPG, PNG, WebP — otomatis dioptimalkan ke HD 1200px WebP
                     </span>
                   </div>
                 </div>
