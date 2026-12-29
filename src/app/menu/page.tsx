@@ -14,6 +14,7 @@ import {
 } from "@/lib/data-service";
 import { getCategoryIcon } from "@/lib/category-icons";
 import { supabase } from "@/lib/supabase";
+import { isDemoMode } from "@/lib/demo-mode";
 import VariantCategoryTab from "./components/VariantCategoryTab";
 import MenuFormModal from "./components/MenuFormModal";
 import VoucherManagementModal from "./components/VoucherManagementModal";
@@ -97,23 +98,25 @@ export default function MenuPage() {
   useEffect(() => {
     const id = requestAnimationFrame(() => loadMenu());
 
-    const realtimeChannel = supabase
-      .channel("menu_page_realtime_stream")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "MenuItem" },
-        () => {
-          loadMenu();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "AddOn" },
-        () => {
-          loadMenu();
-        }
-      )
-      .subscribe();
+    const realtimeChannel = isDemoMode()
+      ? null
+      : supabase
+          .channel("menu_page_realtime_stream")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "MenuItem" },
+            () => {
+              loadMenu();
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "AddOn" },
+            () => {
+              loadMenu();
+            }
+          )
+          .subscribe();
 
     const unsubscribe = subscribePOSSync((type) => {
       if (type === "MENU_UPDATED" || type === "CATEGORY_UPDATED") {
@@ -123,7 +126,7 @@ export default function MenuPage() {
 
     return () => {
       cancelAnimationFrame(id);
-      supabase.removeChannel(realtimeChannel);
+      if (realtimeChannel) supabase.removeChannel(realtimeChannel);
       unsubscribe();
     };
   }, []);

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import BottomNav from "@/components/BottomNav";
+import StaffPinGate from "@/components/StaffPinGate";
 import StoreOperationalModal from "@/app/menu/components/StoreOperationalModal";
 import PrinterModal from "@/components/PrinterModal";
 import { printerManager } from "@/lib/printer/printer-manager";
@@ -27,8 +28,10 @@ import {
   fetchStoreSettingsFromDB,
   subscribePOSSync,
   DEFAULT_STORE_SETTINGS,
+  broadcastPOSSync,
 } from "@/lib/data-service";
 import { supabase } from "@/lib/supabase";
+import { isDemoMode, resetDemoStorage } from "@/lib/demo-mode";
 import { StoreSettings } from "@/types";
 import {
   Tooltip,
@@ -76,6 +79,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const isPosPage = pathname === "/kasir" || pathname === "/";
 
   const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [demoActive, setDemoActive] = useState<boolean>(false);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(
     DEFAULT_STORE_SETTINGS
   );
@@ -132,6 +136,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Clock, Store Settings, Online Orders Count & Realtime Heartbeat
   useEffect(() => {
     let active = true;
+    const demo = isDemoMode();
+    if (demo) {
+      requestAnimationFrame(() => {
+        if (active) {
+          setDemoActive(true);
+          setRealtimeStatus("SUBSCRIBED");
+        }
+      });
+    }
     fetchStoreSettingsFromDB().then((data) => {
       if (active) setStoreSettings(data);
     });
@@ -168,27 +181,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("kn-online-orders-count", handleBadgeUpdate);
     window.addEventListener("kn-shift-today-summary", handleShiftUpdate);
 
-    const statusChannel = supabase
-      .channel("kn_pos_shell_health")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "StoreSettings" },
-        () => {
-          fetchStoreSettingsFromDB().then((data) => {
-            if (active) setStoreSettings(data);
+    const statusChannel = demo
+      ? null
+      : supabase
+          .channel("kn_pos_shell_health")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "StoreSettings" },
+            () => {
+              fetchStoreSettingsFromDB().then((data) => {
+                if (active) setStoreSettings(data);
+              });
+            }
+          )
+          .subscribe((status) => {
+            if (!active) return;
+            if (status === "SUBSCRIBED") {
+              setRealtimeStatus("SUBSCRIBED");
+            } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+              setRealtimeStatus("OFFLINE");
+            } else {
+              setRealtimeStatus("CONNECTING");
+            }
           });
-        }
-      )
-      .subscribe((status) => {
-        if (!active) return;
-        if (status === "SUBSCRIBED") {
-          setRealtimeStatus("SUBSCRIBED");
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          setRealtimeStatus("OFFLINE");
-        } else {
-          setRealtimeStatus("CONNECTING");
-        }
-      });
 
     return () => {
       active = false;
@@ -197,7 +212,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       unsubscribeSync();
       window.removeEventListener("kn-online-orders-count", handleBadgeUpdate);
       window.removeEventListener("kn-shift-today-summary", handleShiftUpdate);
-      supabase.removeChannel(statusChannel);
+      if (statusChannel) supabase.removeChannel(statusChannel);
     };
   }, []);
 
@@ -248,10 +263,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             {!collapsed && (
               <div className="min-w-0">
                 <span className="font-heading font-bold text-sm tracking-tight text-white block truncate leading-tight">
-                  Kedai Nyamleng
+                  {demoActive ? "ServeCore Demo" : "Kedai Nyamleng"}
                 </span>
                 <span className="text-[10px] font-medium text-[#A89F97] tracking-wide uppercase block">
-                  Enterprise POS
+                  {demoActive ? "Mode Simulasi POS" : "Enterprise POS"}
                 </span>
               </div>
             )}
@@ -543,6 +558,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
+        {demoActive && (
+          <div className="bg-emerald-950 text-emerald-50 border-b border-emerald-800/70 px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="font-semibold">
+                Mode Simulasi Interaktif (Data Fiktif · Built by Strata Labs)
+              </span>
+              <span className="hidden md:inline text-emerald-200/80">
+                — Seluruh transaksi & perubahan tersimpan lokal di browser Anda, aman 100%.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  resetDemoStorage();
+                  broadcastPOSSync("MENU_UPDATED");
+                  broadcastPOSSync("TRANSACTION_UPDATED");
+                  window.location.reload();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 border border-emerald-700/70 font-semibold text-[11px] transition-colors cursor-pointer"
+              >
+                Reset Data Demo
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main Viewport Container */}
         <main
           className={
@@ -556,6 +599,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <BottomNav />
+      <StaffPinGate />
 
       <StoreOperationalModal
         isOpen={isStoreModalOpen}

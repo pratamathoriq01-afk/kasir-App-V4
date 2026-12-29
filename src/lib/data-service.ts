@@ -1,5 +1,13 @@
 import { MenuItem, Transaction, Voucher, AddOn, StoreSettings } from "@/types";
 import { supabase } from "./supabase";
+import {
+  isDemoMode,
+  DEMO_STORAGE_KEYS,
+  DEMO_STORE_SETTINGS,
+  DEMO_CATEGORIES,
+  seedDemoStorageIfNeeded,
+  getDemoVouchers,
+} from "./demo-mode";
 
 const MENU_STORAGE_KEY = "kedainyamleng_menu_v4";
 const ADDONS_STORAGE_KEY = "kedainyamleng_addons_v4";
@@ -7,6 +15,27 @@ const CATEGORIES_STORAGE_KEY = "kedainyamleng_categories_v4";
 const TRANSACTIONS_STORAGE_KEY = "kedainyamleng_transactions_v4";
 const VOUCHERS_STORAGE_KEY = "kedainyamleng_vouchers_v4";
 const STORE_SETTINGS_STORAGE_KEY = "kedainyamleng_store_settings_v4";
+
+function keyFor(kind: keyof typeof DEMO_STORAGE_KEYS): string {
+  if (isDemoMode()) {
+    seedDemoStorageIfNeeded();
+    return DEMO_STORAGE_KEYS[kind];
+  }
+  switch (kind) {
+    case "menu":
+      return MENU_STORAGE_KEY;
+    case "addons":
+      return ADDONS_STORAGE_KEY;
+    case "categories":
+      return CATEGORIES_STORAGE_KEY;
+    case "transactions":
+      return TRANSACTIONS_STORAGE_KEY;
+    case "vouchers":
+      return VOUCHERS_STORAGE_KEY;
+    case "settings":
+      return STORE_SETTINGS_STORAGE_KEY;
+  }
+}
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: "default",
@@ -110,7 +139,7 @@ export function subscribePOSSync(callback: (type: string, payload?: unknown) => 
 export function getStoredMenuItems(): MenuItem[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(MENU_STORAGE_KEY);
+    const raw = localStorage.getItem(keyFor("menu"));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -120,6 +149,9 @@ export function getStoredMenuItems(): MenuItem[] {
 }
 
 export async function fetchMenuItemsFromDB(): Promise<MenuItem[]> {
+  if (isDemoMode()) {
+    return getStoredMenuItems();
+  }
   // 1. Direct Supabase Edge Query (~30ms)
   try {
     const { data, error } = await supabase
@@ -155,8 +187,9 @@ export async function fetchMenuItemsFromDB(): Promise<MenuItem[]> {
 
 export function saveMenuItems(items: MenuItem[]): void {
   if (typeof window === "undefined") return;
+  const k = keyFor("menu");
   try {
-    localStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(items));
+    localStorage.setItem(k, JSON.stringify(items));
   } catch (e) {
     console.warn("LocalStorage quota exceeded in saveMenuItems, stripping base64 images:", e);
     try {
@@ -165,7 +198,7 @@ export function saveMenuItems(items: MenuItem[]): void {
         ...m,
         imageUrl: m.imageUrl && m.imageUrl.startsWith("data:") ? null : m.imageUrl,
       }));
-      localStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(streamlined));
+      localStorage.setItem(k, JSON.stringify(streamlined));
     } catch (err) {
       console.warn("LocalStorage saveMenuItems fallback notice:", err);
     }
@@ -174,13 +207,14 @@ export function saveMenuItems(items: MenuItem[]): void {
 
 export function saveTransactions(transactions: Transaction[]): void {
   if (typeof window === "undefined") return;
+  const k = keyFor("transactions");
   try {
-    localStorage.setItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(transactions));
+    localStorage.setItem(k, JSON.stringify(transactions));
   } catch (e) {
     console.warn("LocalStorage quota exceeded in saveTransactions, keeping recent:", e);
     try {
       const recent = transactions.slice(-20);
-      localStorage.setItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(recent));
+      localStorage.setItem(k, JSON.stringify(recent));
     } catch (err) {
       console.warn("LocalStorage saveTransactions fallback notice:", err);
     }
@@ -197,6 +231,10 @@ export async function saveMenuItemOptimistic(item: MenuItem, currentItems: MenuI
   // 1. Instant local persistence & broadcast (0ms)
   saveMenuItems(updatedList);
   broadcastPOSSync("MENU_UPDATED", item);
+
+  if (isDemoMode()) {
+    return updatedList;
+  }
 
   // 2. Background DB Upsert with sanitized explicit payload
   (async () => {
@@ -240,6 +278,11 @@ export async function deleteMenuItemOptimistic(id: string, currentItems: MenuIte
   // 1. Instant local persistence (0ms)
   saveMenuItems(updatedList);
 
+  if (isDemoMode()) {
+    broadcastPOSSync("MENU_UPDATED", { deletedId: id });
+    return updatedList;
+  }
+
   // 2. Await DB Delete before broadcast so re-fetches never resurrect the deleted item
   try {
     await supabase.from("MenuItem").delete().eq("id", id);
@@ -257,7 +300,7 @@ export async function deleteMenuItemOptimistic(id: string, currentItems: MenuIte
 export function getStoredTransactions(): Transaction[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
+    const raw = localStorage.getItem(keyFor("transactions"));
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -265,6 +308,9 @@ export function getStoredTransactions(): Transaction[] {
 }
 
 export async function fetchTransactionsFromDB(): Promise<Transaction[]> {
+  if (isDemoMode()) {
+    return getStoredTransactions();
+  }
   // 1. Direct Supabase Edge Query (~30ms)
   try {
     const { data, error } = await supabase
@@ -301,6 +347,9 @@ export async function fetchTransactionsFromDB(): Promise<Transaction[]> {
 
 
 export async function fetchActiveVouchersFromDB(): Promise<Voucher[]> {
+  if (isDemoMode()) {
+    return getDemoVouchers().filter((v) => v.isActive !== false);
+  }
   // 1. Direct Supabase Edge Query (~30ms)
   try {
     const { data, error } = await supabase
@@ -354,7 +403,7 @@ export function getNextOrderNumber(): string {
 export function getStoredAddOns(): AddOn[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(ADDONS_STORAGE_KEY);
+    const raw = localStorage.getItem(keyFor("addons"));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -365,10 +414,13 @@ export function getStoredAddOns(): AddOn[] {
 
 export function saveAddOns(addons: AddOn[]): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(ADDONS_STORAGE_KEY, JSON.stringify(addons));
+  localStorage.setItem(keyFor("addons"), JSON.stringify(addons));
 }
 
 export async function fetchAddOnsFromDB(): Promise<AddOn[]> {
+  if (isDemoMode()) {
+    return getStoredAddOns();
+  }
   try {
     const { data, error } = await supabase
       .from("AddOn")
@@ -405,6 +457,10 @@ export async function saveAddOnOptimistic(addon: AddOn): Promise<AddOn> {
   saveAddOns(updated);
   broadcastPOSSync("ADDONS_UPDATED", addon);
 
+  if (isDemoMode()) {
+    return addon;
+  }
+
   // Background async persistence to Supabase
   try {
     const { error } = await supabase.from("AddOn").upsert(addon, { onConflict: "id" });
@@ -427,6 +483,11 @@ export async function deleteAddOnOptimistic(id: string): Promise<boolean> {
   const updated = current.filter((a) => a.id !== id);
   saveAddOns(updated);
 
+  if (isDemoMode()) {
+    broadcastPOSSync("ADDONS_UPDATED", { deletedId: id });
+    return true;
+  }
+
   // Await DB delete before broadcast
   try {
     await supabase.from("AddOn").delete().eq("id", id);
@@ -445,8 +506,9 @@ export async function deleteAddOnOptimistic(id: string): Promise<boolean> {
 
 export function getStoredCategories(): string[] {
   if (typeof window === "undefined") return DEFAULT_CATEGORIES;
+  const fallbackCats = isDemoMode() ? DEMO_CATEGORIES : DEFAULT_CATEGORIES;
   try {
-    const raw = localStorage.getItem(CATEGORIES_STORAGE_KEY);
+    const raw = localStorage.getItem(keyFor("categories"));
     const existingMenu = getStoredMenuItems();
     const menuCategories = existingMenu.map((m) => m.category || "Menu Alacarte").filter(Boolean);
 
@@ -458,11 +520,11 @@ export function getStoredCategories(): string[] {
         return merged;
       }
     }
-    const merged = Array.from(new Set([...DEFAULT_CATEGORIES, ...menuCategories]));
+    const merged = Array.from(new Set([...fallbackCats, ...menuCategories]));
     return merged;
   } catch (e) {
     console.warn("Failed reading categories from localStorage:", e);
-    return DEFAULT_CATEGORIES;
+    return fallbackCats;
   }
 }
 
@@ -470,7 +532,7 @@ export function saveCategories(categories: string[]): void {
   if (typeof window === "undefined") return;
   try {
     const clean = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
-    localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(clean));
+    localStorage.setItem(keyFor("categories"), JSON.stringify(clean));
     broadcastPOSSync("CATEGORY_UPDATED", { categories: clean });
   } catch (e) {
     console.warn("Failed saving categories to localStorage:", e);
@@ -507,6 +569,10 @@ export async function renameCategoryOptimistic(
   );
   saveMenuItems(updatedItems);
   broadcastPOSSync("MENU_UPDATED", updatedItems);
+
+  if (isDemoMode()) {
+    return { categories: updatedCategories, items: updatedItems };
+  }
 
   // 3. Background async batch update in Supabase PostgreSQL Cloud
   try {
@@ -552,6 +618,10 @@ export async function deleteCategoryOptimistic(
   saveMenuItems(updatedItems);
   broadcastPOSSync("MENU_UPDATED", updatedItems);
 
+  if (isDemoMode()) {
+    return { categories: updatedCategories, items: updatedItems };
+  }
+
   // Background update in Supabase
   try {
     await supabase
@@ -571,26 +641,30 @@ export async function deleteCategoryOptimistic(
 
 export function getStoredStoreSettings(): StoreSettings {
   if (typeof window === "undefined") return DEFAULT_STORE_SETTINGS;
+  const fallback = isDemoMode() ? DEMO_STORE_SETTINGS : DEFAULT_STORE_SETTINGS;
   try {
-    const raw = localStorage.getItem(STORE_SETTINGS_STORAGE_KEY);
-    if (!raw) return DEFAULT_STORE_SETTINGS;
+    const raw = localStorage.getItem(keyFor("settings"));
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_STORE_SETTINGS, ...parsed };
+    return { ...fallback, ...parsed };
   } catch {
-    return DEFAULT_STORE_SETTINGS;
+    return fallback;
   }
 }
 
 export function saveStoreSettings(settings: StoreSettings): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORE_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(keyFor("settings"), JSON.stringify(settings));
   } catch (err) {
     console.warn("Error saving store settings to localStorage:", err);
   }
 }
 
 export async function fetchStoreSettingsFromDB(): Promise<StoreSettings> {
+  if (isDemoMode()) {
+    return getStoredStoreSettings();
+  }
   try {
     // 1. Direct Supabase Query (0ms latency - public operational fields only)
     const { data: supaData, error: supaErr } = await supabase
@@ -647,6 +721,10 @@ export async function saveStoreSettingsOptimistic(
 
   // 2. Broadcast immediately across POS tabs and digital menu
   broadcastPOSSync("STORE_SETTINGS_UPDATED", merged);
+
+  if (isDemoMode()) {
+    return merged;
+  }
 
   // 3. Background persist to REST API and Supabase
   fetch("/api/settings", {

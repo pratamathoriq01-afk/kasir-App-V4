@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Voucher } from "@/types";
 import { broadcastPOSSync } from "@/lib/data-service";
+import { isDemoMode, getDemoVouchers, saveDemoVouchers } from "@/lib/demo-mode";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,10 @@ export default function VoucherManagementModal({
   const [isActive, setIsActive] = useState<boolean>(true);
 
   const loadVouchers = async () => {
+    if (isDemoMode()) {
+      setVouchers(getDemoVouchers());
+      return;
+    }
     try {
       const res = await fetch(`/api/vouchers?t=${Date.now()}`, {
         cache: "no-store",
@@ -153,6 +158,11 @@ export default function VoucherManagementModal({
     broadcastPOSSync("VOUCHER_UPDATED", optimisticVoucher);
     toast.success(`Voucher ${cleanCode} tersimpan`);
 
+    if (isDemoMode()) {
+      saveDemoVouchers(updatedList);
+      return;
+    }
+
     try {
       await fetch("/api/vouchers", {
         method: isEdit ? "PUT" : "POST",
@@ -167,15 +177,19 @@ export default function VoucherManagementModal({
 
   const handleToggleStatus = async (voucher: Voucher) => {
     const toggled = { ...voucher, isActive: !voucher.isActive };
-    setVouchers((prev) =>
-      prev.map((v) => (v.id === voucher.id ? toggled : v))
-    );
+    setVouchers((prev) => {
+      const next = prev.map((v) => (v.id === voucher.id ? toggled : v));
+      if (isDemoMode()) saveDemoVouchers(next);
+      return next;
+    });
     broadcastPOSSync("VOUCHER_UPDATED", toggled);
     toast.info(
       toggled.isActive
         ? `Voucher ${voucher.code} diaktifkan`
         : `Voucher ${voucher.code} dinonaktifkan`
     );
+
+    if (isDemoMode()) return;
 
     try {
       await fetch("/api/vouchers", {
@@ -197,9 +211,14 @@ export default function VoucherManagementModal({
       action: {
         label: "Hapus",
         onClick: async () => {
-          setVouchers((prev) => prev.filter((v) => v.id !== voucher.id));
+          setVouchers((prev) => {
+            const next = prev.filter((v) => v.id !== voucher.id);
+            if (isDemoMode()) saveDemoVouchers(next);
+            return next;
+          });
           broadcastPOSSync("VOUCHER_UPDATED", { ...voucher, isActive: false });
           toast.success(`Voucher ${voucher.code} dihapus`);
+          if (isDemoMode()) return;
           try {
             await fetch(`/api/vouchers?id=${voucher.id}`, { method: "DELETE" });
             loadVouchers();

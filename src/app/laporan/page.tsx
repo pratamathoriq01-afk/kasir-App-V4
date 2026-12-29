@@ -10,6 +10,7 @@ import {
   subscribePOSSync,
 } from "@/lib/data-service";
 import { supabase } from "@/lib/supabase";
+import { isDemoMode } from "@/lib/demo-mode";
 import { exportTransactionsToPDF } from "@/lib/export/pdf-export";
 import StatsCards from "./components/StatsCards";
 import SalesTrendChart from "./components/SalesTrendChart";
@@ -71,16 +72,18 @@ export default function LaporanPage() {
     });
 
     // Live Supabase Realtime Subscription for Executive Analytics
-    const realtimeChannel = supabase
-      .channel("laporan_realtime_transactions")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "Transaction" },
-        () => {
-          void loadTransactions();
-        }
-      )
-      .subscribe();
+    const realtimeChannel = isDemoMode()
+      ? null
+      : supabase
+          .channel("laporan_realtime_transactions")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "Transaction" },
+            () => {
+              void loadTransactions();
+            }
+          )
+          .subscribe();
 
     const unsubscribe = subscribePOSSync((type) => {
       if (type === "TRANSACTION_UPDATED") {
@@ -90,7 +93,7 @@ export default function LaporanPage() {
 
     return () => {
       cancelAnimationFrame(id);
-      supabase.removeChannel(realtimeChannel);
+      if (realtimeChannel) supabase.removeChannel(realtimeChannel);
       unsubscribe();
     };
   }, [loadTransactions]);
@@ -146,6 +149,33 @@ export default function LaporanPage() {
     setIsExportingExcel(true);
     try {
       const now = new Date();
+      if (isDemoMode()) {
+        const header = "Nota,Tanggal,Pelanggan,Tipe,Subtotal,Diskon,PB1,Total,HPP,LabaBersih\n";
+        const rows = filteredTransactions
+          .map((t) =>
+            [
+              t.orderNumber,
+              new Date(t.createdAt).toLocaleString("id-ID"),
+              `"${(t.customerName || "Pelanggan").replace(/"/g, '""')}"`,
+              t.orderType,
+              t.subtotal,
+              t.discountAmount,
+              t.tax,
+              t.total,
+              t.hppTotal,
+              t.netProfit,
+            ].join(",")
+          )
+          .join("\n");
+        const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `Laporan_ServeCore_Demo_${now.toISOString().split("T")[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        toast.success("Laporan Demo (.csv) berhasil diunduh");
+        return;
+      }
       let from: string | undefined;
       if (periodFilter === "today") {
         from = now.toISOString().split("T")[0];

@@ -7,12 +7,15 @@ import {
   getStoredMenuItems,
   saveMenuItemOptimistic,
   addTransaction,
+  getStoredTransactions,
+  saveTransactions,
   getNextOrderNumber,
   subscribePOSSync,
   fetchAddOnsFromDB,
   getStoredAddOns,
 } from "@/lib/data-service";
 import { supabase } from "@/lib/supabase";
+import { isDemoMode } from "@/lib/demo-mode";
 import {
   playNotificationChime,
   warmUpAudioContext,
@@ -98,22 +101,26 @@ export default function KasirPage() {
 
   const loadDigitalOrders = useCallback(async () => {
     try {
-      const { data: directData, error } = await supabase
-        .from("Transaction")
-        .select("*, items:TransactionItem(*)")
-        .order("createdAt", { ascending: false });
-
       let transactions: Transaction[] = [];
 
-      if (!error && Array.isArray(directData)) {
-        transactions = directData as Transaction[];
+      if (isDemoMode()) {
+        transactions = getStoredTransactions();
       } else {
-        const res = await fetch(`/api/transactions?t=${Date.now()}`, {
-          cache: "no-store",
-        });
-        if (res.ok) {
-          const apiData = await res.json();
-          if (Array.isArray(apiData)) transactions = apiData;
+        const { data: directData, error } = await supabase
+          .from("Transaction")
+          .select("*, items:TransactionItem(*)")
+          .order("createdAt", { ascending: false });
+
+        if (!error && Array.isArray(directData)) {
+          transactions = directData as Transaction[];
+        } else {
+          const res = await fetch(`/api/transactions?t=${Date.now()}`, {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const apiData = await res.json();
+            if (Array.isArray(apiData)) transactions = apiData;
+          }
         }
       }
 
@@ -265,48 +272,50 @@ export default function KasirPage() {
     unlockAudioContext();
     requestPushNotificationPermission();
 
-    const realtimeChannel = supabase
-      .channel("kasir_realtime_orders_stream")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "Transaction" },
-        (payload) => {
-          void loadDigitalOrders();
-          if (payload.eventType === "INSERT") {
-            warmUpAudioContext();
-            playNotificationChime();
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "MenuItem" },
-        () => {
-          loadMenu();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "AddOn" },
-        () => {
-          loadAddOns();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "StoreSettings" },
-        () => {
-          // Handled by AppShell
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "Voucher" },
-        () => {
-          // Realtime voucher sync
-        }
-      )
-      .subscribe();
+    const realtimeChannel = isDemoMode()
+      ? null
+      : supabase
+          .channel("kasir_realtime_orders_stream")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "Transaction" },
+            (payload) => {
+              void loadDigitalOrders();
+              if (payload.eventType === "INSERT") {
+                warmUpAudioContext();
+                playNotificationChime();
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "MenuItem" },
+            () => {
+              loadMenu();
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "AddOn" },
+            () => {
+              loadAddOns();
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "StoreSettings" },
+            () => {
+              // Handled by AppShell
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "Voucher" },
+            () => {
+              // Realtime voucher sync
+            }
+          )
+          .subscribe();
 
     const handleWindowFocus = () => {
       loadMenu();
@@ -329,7 +338,7 @@ export default function KasirPage() {
 
     return () => {
       clearTimeout(initialOrderTimer);
-      supabase.removeChannel(realtimeChannel);
+      if (realtimeChannel) supabase.removeChannel(realtimeChannel);
       window.removeEventListener("focus", handleWindowFocus);
       unsubscribe();
     };
@@ -461,11 +470,13 @@ export default function KasirPage() {
 
     addTransaction(newTrx);
 
-    fetch("/api/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...newTrx, isPOSAdminCheckout: true }),
-    }).catch((err) => console.warn("Failed to persist POS transaction:", err));
+    if (!isDemoMode()) {
+      fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...newTrx, isPOSAdminCheckout: true }),
+      }).catch((err) => console.warn("Failed to persist POS transaction:", err));
+    }
 
     setIsPaymentModalOpen(false);
     setCompletedTransaction(newTrx);
@@ -484,19 +495,25 @@ export default function KasirPage() {
     trxId: string,
     status: "IN_PROCESSED" | "ORDER_FINISH" | "CANCELLED"
   ) => {
-    setDigitalOrders((prev) =>
-      prev.map((t) =>
+    setDigitalOrders((prev) => {
+      const next = prev.map((t) =>
         t.id === trxId || t.orderNumber === trxId
           ? { ...t, orderStatus: status, orderNotes: "KASIR_CONFIRMED" }
           : t
-      )
-    );
+      );
+      if (isDemoMode()) {
+        saveTransactions(next);
+      }
+      return next;
+    });
 
-    fetch("/api/transactions", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: trxId, orderStatus: status }),
-    }).catch((err) => console.warn("Failed to update status in DB:", err));
+    if (!isDemoMode()) {
+      fetch("/api/transactions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: trxId, orderStatus: status }),
+      }).catch((err) => console.warn("Failed to update status in DB:", err));
+    }
   };
 
   const handleSaveItemFromPOS = async (item: MenuItem) => {

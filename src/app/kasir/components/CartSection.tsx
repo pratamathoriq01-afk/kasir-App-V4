@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useCartStore } from "@/store/cart-store";
 import { Voucher } from "@/types";
+import { isDemoMode, getDemoVouchers } from "@/lib/demo-mode";
 import { CategoryIcon } from "@/lib/category-icons";
 import VoucherPickerModal from "./VoucherPickerModal";
 import { Input } from "@/components/ui/input";
@@ -137,6 +138,33 @@ export default function CartSection({ onOpenPaymentModal }: CartSectionProps) {
 
     setClaiming(true);
     try {
+      if (isDemoMode()) {
+        const cleanCode = voucherCodeInput.trim().toUpperCase();
+        const found = getDemoVouchers().find(
+          (v) => v.code.toUpperCase() === cleanCode && v.isActive !== false
+        );
+        if (!found) {
+          setVoucherError("Voucher demo tidak ditemukan. Coba HEMAT10 atau PROMO5K.");
+        } else if (subtotal < found.minSubtotal) {
+          setVoucherError(
+            `Minimal belanja Rp ${found.minSubtotal.toLocaleString("id-ID")}.`
+          );
+        } else {
+          const disc =
+            found.discountType === "fixed"
+              ? Math.min(found.discountValue, subtotal)
+              : Math.min(
+                  Math.round((subtotal * found.discountValue) / 100),
+                  found.maxDiscount ?? subtotal
+                );
+          setVoucher(found, disc);
+          setVoucherSuccess(`Voucher demo ${found.code} diterapkan`);
+          setVoucherCodeInput("");
+          toast.success(`Voucher ${found.code} diterapkan`);
+        }
+        return;
+      }
+
       const res = await fetch("/api/vouchers/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
